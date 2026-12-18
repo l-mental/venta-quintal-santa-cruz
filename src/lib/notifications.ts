@@ -120,7 +120,36 @@ export function buildWorkspaceNotifications(data: WorkspaceData): AppNotificatio
     }
 
     for (const d of interDebts) {
-      if (d.estado === 'PAGADO' || d.estado === 'ANULADO' || d.saldoPendiente <= 0.01) continue;
+      if (d.estado === 'ANULADO' || d.confirmacionEstado === 'RECHAZADA') continue;
+
+      if (d.confirmacionEstado === 'PENDIENTE_CONFIRMACION') {
+        if (d.deudorNegocioId === business.id) {
+          alerts.push({
+            id: `int_confirm_${d.id}`,
+            category: 'INTERNEGOCIOS',
+            severity: 'ALTA',
+            title: `Compra pendiente de confirmar · ${d.acreedorNombre}`,
+            description: `${d.referenciaDocumento} · ${formatBs(d.montoTotal)} · Confirmar ingreso al inventario y deuda interna.`,
+            timestamp: d.fecha,
+            actionLabel: 'Confirmar ingreso',
+            targetSection: 'internegocios',
+          });
+        } else if (d.acreedorNegocioId === business.id) {
+          alerts.push({
+            id: `int_wait_${d.id}`,
+            category: 'INTERNEGOCIOS',
+            severity: 'INFO',
+            title: `Venta enviada esperando confirmación (${d.deudorNombre})`,
+            description: `${d.referenciaDocumento} · ${formatBs(d.montoTotal)} · El negocio receptor aún no confirmó el ingreso.`,
+            timestamp: d.fecha,
+            actionLabel: 'Ver operación',
+            targetSection: 'internegocios',
+          });
+        }
+        continue;
+      }
+
+      if (d.estado === 'PAGADO' || d.saldoPendiente <= 0.01) continue;
       const weAreCreditor = d.acreedorNegocioId === business.id;
       alerts.push({
         id: `int_${d.id}`,

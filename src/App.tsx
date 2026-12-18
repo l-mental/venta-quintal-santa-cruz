@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest, type AuthDirectory, type WorkspaceData } from './lib/api.ts';
 import { buildWorkspaceNotifications, type ToastMessage } from './lib/notifications.ts';
-import type { BusinessId, UserAccount } from './types.ts';
+import type { BusinessId, ExchangeRates, UserAccount } from './types.ts';
 import { Sidebar, type NavSection } from './components/Sidebar.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
 import { ToastContainer } from './components/NotificationCenter.tsx';
@@ -135,6 +135,21 @@ export default function App() {
     });
   };
 
+  const handleUpdateExchangeRates = async (next: { usdToBob: number; usdToArs: number }) => {
+    const res = await apiRequest<{ exchangeRates: ExchangeRates }>('/api/exchange-rates', {
+      method: 'PUT',
+      body: next,
+      userId: session.userId,
+      businessId: session.businessId,
+    });
+    setWorkspace((prev) => (prev ? { ...prev, exchangeRates: res.exchangeRates } : prev));
+    pushToast({
+      type: 'success',
+      title: 'Tipo de cambio actualizado',
+      detail: `1 USD = ${res.exchangeRates.usdToBob} Bs · ${res.exchangeRates.usdToArs} ARS`,
+    });
+  };
+
   if (loading && !workspace) {
     return (
       <div className="min-h-screen bg-[#F6F7F9] dark:bg-slate-950 flex items-center justify-center p-6">
@@ -181,6 +196,14 @@ export default function App() {
         <TopHeader
           business={workspace.business}
           user={workspace.currentUser}
+          exchangeRates={
+            workspace.exchangeRates || {
+              usdToBob: 6.96,
+              usdToArs: 1200,
+              updatedAt: new Date().toISOString(),
+            }
+          }
+          onUpdateExchangeRates={handleUpdateExchangeRates}
           darkMode={darkMode}
           notifications={notifications}
           dismissedNotificationIds={dismissedNotificationIds}
@@ -227,7 +250,19 @@ export default function App() {
             <TeamPermissionsView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
           )}
           {activeSection === 'importaciones' && (
-            <ImportsArgentinaView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            <ImportsArgentinaView
+              data={workspace}
+              exchangeRates={
+                workspace.exchangeRates || {
+                  usdToBob: 6.96,
+                  usdToArs: 1200,
+                  updatedAt: new Date().toISOString(),
+                }
+              }
+              onUpdateExchangeRates={handleUpdateExchangeRates}
+              onRefresh={handleRefresh}
+              onToast={pushToast}
+            />
           )}
           {activeSection === 'configuracion' && (
             <SettingsBackupView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />

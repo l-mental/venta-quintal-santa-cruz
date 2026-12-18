@@ -6,6 +6,7 @@ import type {
   BusinessId,
   CashMovement,
   Customer,
+  ExchangeRates,
   ImportSimulation,
   InterBusinessDebt,
   InterBusinessLoan,
@@ -57,6 +58,7 @@ export interface WorkspaceData {
   auditLogs: AuditLog[];
   backups: BackupSnapshot[];
   importSimulations: ImportSimulation[];
+  exchangeRates: ExchangeRates;
 }
 
 export async function apiRequest<T>(

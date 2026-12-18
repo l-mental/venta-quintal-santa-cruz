@@ -5,7 +5,9 @@ import { fileURLToPath } from 'url';
 import { createInitialDatabase } from './server/seed.ts';
 import type {
   BusinessId,
+  CurrencyCode,
   DatabaseState,
+  ExchangeRates,
   InterBusinessDebt,
   PaymentCondition,
   PaymentMethod,
@@ -37,6 +39,78 @@ function uid(prefix: string): string {
 
 let mutationCounter = 0;
 
+function migrateDbIfNeeded(db: DatabaseState): DatabaseState {
+  let changed = false;
+  const mamaBiz = db.businesses.find((b) => b.id === 'neg_mama');
+  if (mamaBiz && (mamaBiz.nombre === 'Almacén Doña Elena' || mamaBiz.titular === 'Elena Morales')) {
+    mamaBiz.nombre = 'DISTRIBUIDORA IAN';
+    mamaBiz.titular = 'Daniela Oblitas Vega';
+    changed = true;
+  }
+  const propioBiz = db.businesses.find((b) => b.id === 'neg_propio');
+  if (propioBiz && propioBiz.nombre === 'Comercial Central') {
+    propioBiz.nombre = 'A&K';
+    changed = true;
+  }
+  const mamaAdmin = db.users.find((u) => u.id === 'u_mama_admin');
+  if (mamaAdmin && mamaAdmin.nombre === 'Elena Morales') {
+    mamaAdmin.nombre = 'Daniela Oblitas Vega';
+    mamaAdmin.email = 'daniela@distribuidoraian.bo';
+    changed = true;
+  }
+  for (const sup of db.suppliers) {
+    if (sup.negocioVinculadoId === 'neg_mama' && sup.nombre.includes('Almacén Doña Elena')) {
+      sup.nombre = 'DISTRIBUIDORA IAN (Daniela Oblitas Vega)';
+      changed = true;
+    }
+  }
+  for (const pur of db.purchases) {
+    if (pur.proveedorNombre.includes('Almacén Doña Elena')) {
+      pur.proveedorNombre = 'DISTRIBUIDORA IAN (Daniela Oblitas Vega)';
+      changed = true;
+    }
+  }
+  for (const d of db.interDebts) {
+    if (d.acreedorNegocioId === 'neg_mama' && d.acreedorNombre === 'Almacén Doña Elena') {
+      d.acreedorNombre = 'DISTRIBUIDORA IAN';
+      changed = true;
+    }
+    if (d.deudorNegocioId === 'neg_propio' && d.deudorNombre === 'Comercial Central') {
+      d.deudorNombre = 'A&K';
+      changed = true;
+    }
+    if (!d.confirmacionEstado) {
+      d.confirmacionEstado = d.estado === 'ANULADO' ? 'RECHAZADA' : 'CONFIRMADA';
+      changed = true;
+    }
+  }
+  for (const l of db.loans) {
+    if (l.negocioOrigenId === 'neg_propio' && l.negocioOrigenNombre.includes('Comercial Central')) {
+      l.negocioOrigenNombre = 'A&K (Mi Negocio)';
+      changed = true;
+    }
+  }
+  if (!db.exchangeRates || !(db.exchangeRates.usdToBob > 0) || !(db.exchangeRates.usdToArs > 0)) {
+    db.exchangeRates = {
+      usdToBob: 6.96,
+      usdToArs: 1200,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'Sistema',
+    };
+    changed = true;
+  }
+  for (const sim of db.importSimulations || []) {
+    if (!sim.tipoCambioArsPorUsd || sim.tipoCambioArsPorUsd <= 0) {
+      sim.tipoCambioArsPorUsd = db.exchangeRates.usdToArs;
+      changed = true;
+    }
+  }
+  if (changed) {
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+  }
+  return db;
+}
+
 function loadDb(): DatabaseState {
   ensureDirs();
   if (!fs.existsSync(DB_FILE)) {
@@ -47,7 +121,7 @@ function loadDb(): DatabaseState {
   }
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf-8');
-    return JSON.parse(raw) as DatabaseState;
+    return migrateDbIfNeeded(JSON.parse(raw) as DatabaseState);
   } catch {
     const initial = createInitialDatabase();
     fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
@@ -154,6 +228,22 @@ function resolveSession(
   return { user, businessId: user.negocioId };
 }
 
+function resolveSessionAny(
+  db: DatabaseState,
+  req: express.Request,
+  allowedPerms: PermissionKey[]
+): { user: UserAccount; businessId: BusinessId } | { errorStatus: number; error: string } {
+  const base = resolveSession(db, req);
+  if ('error' in base) return base;
+  if (allowedPerms.length > 0 && !allowedPerms.some((p) => base.user.permisos.includes(p))) {
+    return {
+      errorStatus: 403,
+      error: `Permiso insuficiente: requiere alguno de (${allowedPerms.join(', ')}).`,
+    };
+  }
+  return base;
+}
+
 export function createApiApp(): express.Express {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
@@ -234,7 +324,49 @@ export function createApiApp(): express.Express {
       auditLogs: db.auditLogs.filter((a) => a.negocioId === businessId),
       backups: db.backups || [],
       importSimulations: db.importSimulations.filter((i) => i.negocioId === businessId),
+      exchangeRates: db.exchangeRates || {
+        usdToBob: 6.96,
+        usdToArs: 1200,
+        updatedAt: new Date().toISOString(),
+        updatedBy: 'Sistema',
+      },
     });
+  });
+
+  // Update global exchange rates (USD <-> BOB <-> ARS)
+  app.put('/api/exchange-rates', (req, res) => {
+    const db = loadDb();
+    const auth = resolveSession(db, req);
+    if ('error' in auth) return res.status(auth.errorStatus).json({ error: auth.error });
+
+    const { user, businessId } = auth;
+    const usdToBob = Number(req.body?.usdToBob);
+    const usdToArs = Number(req.body?.usdToArs);
+    if (!Number.isFinite(usdToBob) || usdToBob <= 0) {
+      return res.status(400).json({ error: 'El tipo de cambio USD a Bolivianos debe ser mayor a 0.' });
+    }
+    if (!Number.isFinite(usdToArs) || usdToArs <= 0) {
+      return res.status(400).json({ error: 'El tipo de cambio USD a Pesos Argentinos debe ser mayor a 0.' });
+    }
+
+    const exchangeRates: ExchangeRates = {
+      usdToBob: round2(usdToBob),
+      usdToArs: round2(usdToArs),
+      updatedAt: new Date().toISOString(),
+      updatedBy: user.nombre,
+    };
+    db.exchangeRates = exchangeRates;
+    logAudit(
+      db,
+      businessId,
+      user.nombre,
+      'TIPO_CAMBIO_ACTUALIZADO',
+      'Tipo de Cambio',
+      'USD/BOB/ARS',
+      `1 USD = ${exchangeRates.usdToBob} Bs · 1 USD = ${exchangeRates.usdToArs} ARS`
+    );
+    saveDb(db);
+    res.json({ exchangeRates });
   });
 
   // --- PRODUCTS & INVENTORY ---
@@ -516,6 +648,7 @@ export function createApiApp(): express.Express {
     let estado: Purchase['estado'] = 'PENDIENTE';
     const abonos: Purchase['abonos'] = [];
     const metodo = body.metodoPago || 'EFECTIVO';
+    const purchaseId = uid('pur');
     const nowIso = new Date().toISOString();
 
     if (pagadorExterno) {
@@ -544,6 +677,10 @@ export function createApiApp(): express.Express {
         deudorNombre: myBiz.nombre,
         concepto: `Reembolso compra ${numero} (${supplier.nombre}) pagada por ${pagadorExterno.nombre}`,
         referenciaDocumento: numero,
+        compraDestinoId: purchaseId,
+        confirmacionEstado: 'CONFIRMADA',
+        confirmadoPor: user.nombre,
+        fechaConfirmacion: nowIso,
         montoTotal: total,
         montoPagado: 0,
         saldoPendiente: total,
@@ -598,7 +735,7 @@ export function createApiApp(): express.Express {
         });
       }
 
-      // If supplier is a sibling business, mirror InterBusinessDebt automatically
+      // If supplier is a sibling business, mirror InterBusinessDebt automatically without duplicate debt
       if (supplier.tipo === 'INTER_NEGOCIO' && supplier.negocioVinculadoId) {
         const myBiz = db.businesses.find((b) => b.id === businessId)!;
         const creditorBiz = db.businesses.find((b) => b.id === supplier.negocioVinculadoId)!;
@@ -612,6 +749,10 @@ export function createApiApp(): express.Express {
           deudorNombre: myBiz.nombre,
           concepto: `Compra interna ${numero} a ${creditorBiz.nombre}`,
           referenciaDocumento: numero,
+          compraDestinoId: purchaseId,
+          confirmacionEstado: 'CONFIRMADA',
+          confirmadoPor: user.nombre,
+          fechaConfirmacion: nowIso,
           montoTotal: total,
           montoPagado,
           saldoPendiente,
@@ -654,7 +795,7 @@ export function createApiApp(): express.Express {
     }
 
     const purchase: Purchase = {
-      id: uid('pur'),
+      id: purchaseId,
       numero,
       negocioId: businessId,
       fecha: nowIso,
@@ -734,6 +875,45 @@ export function createApiApp(): express.Express {
       referencia: purchase.numero,
       usuarioNombre: user.nombre,
     });
+
+    // Keep linked InterBusinessDebt and origin SaleOrder synchronized without creating duplicate debt
+    const linkedDebt = db.interDebts.find(
+      (d) =>
+        d.estado !== 'ANULADO' &&
+        (d.compraDestinoId === purchase.id ||
+          (d.deudorNegocioId === businessId && d.referenciaDocumento.includes(purchase.numero)))
+    );
+    if (linkedDebt) {
+      linkedDebt.abonos.push({ ...abono });
+      linkedDebt.montoPagado = round2(linkedDebt.montoPagado + applied);
+      linkedDebt.saldoPendiente = round2(linkedDebt.montoTotal - linkedDebt.montoPagado);
+      if (linkedDebt.saldoPendiente < 0.01) linkedDebt.saldoPendiente = 0;
+      linkedDebt.estado = linkedDebt.saldoPendiente === 0 ? 'PAGADO' : 'PARCIAL';
+
+      if (linkedDebt.ventaOrigenId) {
+        const originSale = db.sales.find((s) => s.id === linkedDebt.ventaOrigenId);
+        if (originSale && originSale.estado !== 'ANULADO') {
+          originSale.pagos.push({ ...abono });
+          originSale.montoPagado = round2(originSale.montoPagado + applied);
+          originSale.saldoPendiente = round2(originSale.total - originSale.montoPagado);
+          if (originSale.saldoPendiente < 0.01) originSale.saldoPendiente = 0;
+          originSale.estado = originSale.saldoPendiente === 0 ? 'PAGADO' : 'PARCIAL';
+        }
+      }
+
+      db.cashMovements.unshift({
+        id: uid('cash'),
+        negocioId: linkedDebt.acreedorNegocioId,
+        fecha: nowIso,
+        tipo: 'INGRESO',
+        categoria: 'REEMBOLSO_INTERNO',
+        concepto: `Cobro compra interna de ${linkedDebt.deudorNombre} (${linkedDebt.referenciaDocumento})`,
+        monto: applied,
+        metodoPago: metodo,
+        referencia: linkedDebt.referenciaDocumento,
+        usuarioNombre: user.nombre,
+      });
+    }
 
     logAudit(db, businessId, user.nombre, 'ABONO_PROVEEDOR', 'Compra', purchase.numero, `Abono de Bs ${applied} (${metodo})`);
     saveDb(db);
@@ -1117,144 +1297,14 @@ export function createApiApp(): express.Express {
 
     db.sales.unshift(sale);
 
-    // Inter-business Sale Mirror (Point 6):
-    // Automatically registers mirrored Purchase + Inventory entry in destination business + InterBusinessDebt
+    // Inter-business Sale -> Create Pending Confirmation Purchase / Debt for destination business (without double-creating stock or duplicating supplier debt)
+    let createdInterDebt: InterBusinessDebt | undefined;
     if (targetBiz) {
-      let siblingSupplier = db.suppliers.find(
-        (s) => s.negocioId === targetBiz.id && s.negocioVinculadoId === businessId
-      );
-      if (!siblingSupplier) {
-        siblingSupplier = {
-          id: uid('sup'),
-          negocioId: targetBiz.id,
-          nombre: `${biz.nombre} (${biz.nombreCorto})`,
-          telefono: biz.telefono,
-          ciudad: biz.ciudad,
-          nit: biz.nit,
-          tipo: 'INTER_NEGOCIO',
-          negocioVinculadoId: businessId,
-        };
-        db.suppliers.push(siblingSupplier);
-      }
+      const itemSummary = builtItems
+        .map((it) => `${it.cantidad} ${it.modalidad === 'QUINTAL' ? 'qq' : 'kg'} ${it.productoNombre} (${it.marca})`)
+        .join(', ');
 
-      const targetPrefix =
-        targetBiz.id === 'neg_mama' ? 'COM-M' : targetBiz.id === 'neg_hermano' ? 'COM-H' : 'COM-P';
-      const targetPurNum = nextDocNumber(
-        targetPrefix,
-        db.purchases.filter((p) => p.negocioId === targetBiz.id).map((p) => p.numero)
-      );
-
-      const targetPurItems = [];
-      for (const sItem of builtItems) {
-        let destProd = db.products.find(
-          (p) =>
-            p.negocioId === targetBiz.id &&
-            p.nombre.toLowerCase() === sItem.productoNombre.toLowerCase() &&
-            p.marca.toLowerCase() === sItem.marca.toLowerCase() &&
-            p.presentacionKg === sItem.presentacionKg
-        );
-        if (!destProd) {
-          destProd = {
-            id: uid('prod'),
-            negocioId: targetBiz.id,
-            sku: `${sItem.productoNombre.slice(0, 3)}-${sItem.marca.slice(0, 3)}-${sItem.presentacionKg}`.toUpperCase(),
-            nombre: sItem.productoNombre,
-            marca: sItem.marca,
-            categoria: 'Abarrotes',
-            presentacionKg: sItem.presentacionKg,
-            unidadLabel: 'Quintal',
-            quintalesCerrados: 0,
-            kilosSueltos: 0,
-            permiteFraccionado: targetBiz.configuracion.permitirVentaPorKilo,
-            precioQuintal: round2(sItem.precioUnitario * 1.1),
-            precioKilo: targetBiz.configuracion.permitirVentaPorKilo
-              ? round2((sItem.precioUnitario / sItem.presentacionKg) * 1.15)
-              : 0,
-            costoPromedioQuintal: sItem.modalidad === 'QUINTAL' ? sItem.precioUnitario : round2(sItem.precioUnitario * sItem.presentacionKg),
-            stockMinimoQuintales: 5,
-            activo: true,
-          };
-          db.products.push(destProd);
-        }
-
-        if (sItem.modalidad === 'QUINTAL') {
-          const prevVal = destProd.quintalesCerrados * destProd.costoPromedioQuintal;
-          const addVal = sItem.cantidad * sItem.precioUnitario;
-          const totalQ = destProd.quintalesCerrados + sItem.cantidad;
-          if (totalQ > 0) destProd.costoPromedioQuintal = round2((prevVal + addVal) / totalQ);
-          destProd.quintalesCerrados = round2(destProd.quintalesCerrados + sItem.cantidad);
-        } else {
-          destProd.kilosSueltos = round2(destProd.kilosSueltos + sItem.cantidad);
-        }
-
-        db.movements.unshift({
-          id: uid('mov'),
-          negocioId: targetBiz.id,
-          fecha: nowIso,
-          productoId: destProd.id,
-          productoNombre: destProd.nombre,
-          marca: destProd.marca,
-          presentacionKg: destProd.presentacionKg,
-          tipo: 'COMPRA_INTERNA',
-          deltaQuintales: sItem.modalidad === 'QUINTAL' ? sItem.cantidad : 0,
-          deltaKilos: sItem.modalidad === 'KILO' ? sItem.cantidad : 0,
-          saldoQuintales: destProd.quintalesCerrados,
-          saldoKilos: destProd.kilosSueltos,
-          referencia: targetPurNum,
-          motivo: `Compra interna recibida desde ${biz.nombre} (${numero})`,
-          usuarioNombre: user.nombre,
-        });
-
-        targetPurItems.push({
-          productoId: destProd.id,
-          productoNombre: destProd.nombre,
-          marca: destProd.marca,
-          presentacionKg: destProd.presentacionKg,
-          cantidadQuintales:
-            sItem.modalidad === 'QUINTAL'
-              ? sItem.cantidad
-              : round2(sItem.cantidad / destProd.presentacionKg),
-          precioQuintal:
-            sItem.modalidad === 'QUINTAL'
-              ? sItem.precioUnitario
-              : round2(sItem.precioUnitario * destProd.presentacionKg),
-          subtotal: sItem.subtotal,
-        });
-      }
-
-      db.purchases.unshift({
-        id: uid('pur'),
-        numero: targetPurNum,
-        negocioId: targetBiz.id,
-        fecha: nowIso,
-        proveedorId: siblingSupplier.id,
-        proveedorNombre: siblingSupplier.nombre,
-        items: targetPurItems,
-        total,
-        tipoPago: body.tipoPago,
-        montoPagado,
-        saldoPendiente: sale.saldoPendiente,
-        abonos: [...pagos],
-        estado,
-        usuarioNombre: user.nombre,
-      });
-
-      if (montoPagado > 0) {
-        db.cashMovements.unshift({
-          id: uid('cash'),
-          negocioId: targetBiz.id,
-          fecha: nowIso,
-          tipo: 'EGRESO',
-          categoria: 'REEMBOLSO_INTERNO',
-          concepto: `Pago por compra interna ${targetPurNum} a ${biz.nombre}`,
-          monto: montoPagado,
-          metodoPago: metodo,
-          referencia: targetPurNum,
-          usuarioNombre: user.nombre,
-        });
-      }
-
-      db.interDebts.unshift({
+      createdInterDebt = {
         id: uid('int'),
         fecha: nowIso,
         tipo: 'VENTA_INTERNA',
@@ -1262,19 +1312,240 @@ export function createApiApp(): express.Express {
         acreedorNombre: biz.nombre,
         deudorNegocioId: targetBiz.id,
         deudorNombre: targetBiz.nombre,
-        concepto: `Venta entre negocios (${numero} → ${targetPurNum})`,
-        referenciaDocumento: `${numero} / ${targetPurNum}`,
+        concepto: `Venta entre negocios: ${itemSummary}`,
+        referenciaDocumento: numero,
+        ventaOrigenId: sale.id,
+        confirmacionEstado: 'PENDIENTE_CONFIRMACION',
+        items: builtItems.map((it) => ({
+          productoIdOrigen: it.productoId,
+          productoNombre: it.productoNombre,
+          marca: it.marca,
+          presentacionKg: it.presentacionKg,
+          modalidad: it.modalidad,
+          cantidad: it.cantidad,
+          precioUnitario: it.precioUnitario,
+          subtotal: it.subtotal,
+        })),
         montoTotal: total,
         montoPagado,
         saldoPendiente: sale.saldoPendiente,
         estado: sale.saldoPendiente === 0 ? 'PAGADO' : montoPagado > 0 ? 'PARCIAL' : 'PENDIENTE',
         abonos: [...pagos],
-      });
+      };
+      db.interDebts.unshift(createdInterDebt);
     }
 
     logAudit(db, businessId, user.nombre, 'VENTA_REGISTRADA', 'Pedido', numero, `Cliente: ${customerNombre} · Total: Bs ${total}`);
     saveDb(db, `Respaldo automático tras venta ${numero}`);
-    res.json({ sale });
+    res.json({ sale, interDebt: createdInterDebt });
+  });
+
+  // Alias for initiating an inter-business sale directly from "Préstamos y Operaciones Entre Negocios"
+  app.post('/api/inter-sales', (req, res) => {
+    const db = loadDb();
+    const auth = resolveSessionAny(db, req, ['prestamos_gestionar', 'ventas_crear']);
+    if ('error' in auth) return res.status(auth.errorStatus).json({ error: auth.error });
+
+    const { user, businessId } = auth;
+    const biz = db.businesses.find((b) => b.id === businessId)!;
+    const body = req.body as {
+      destinoNegocioId: BusinessId;
+      items: Array<{
+        productoId: string;
+        modalidad: 'QUINTAL' | 'KILO';
+        cantidad: number;
+        precioUnitario?: number;
+      }>;
+      tipoPago: PaymentCondition;
+      pagoInicial?: number;
+      metodoPago?: PaymentMethod;
+      nota?: string;
+    };
+
+    const targetBiz = db.businesses.find((b) => b.id === body.destinoNegocioId && b.id !== businessId);
+    if (!targetBiz) {
+      return res.status(400).json({ error: 'Seleccione un negocio destinatario válido.' });
+    }
+    if (!body.items || body.items.length === 0) {
+      return res.status(400).json({ error: 'Agregue al menos un producto a la venta entre negocios.' });
+    }
+
+    const builtItems: SaleItem[] = [];
+    let total = 0;
+    let costoTotal = 0;
+
+    for (const line of body.items) {
+      const prod = db.products.find((p) => p.id === line.productoId && p.negocioId === businessId);
+      if (!prod) return res.status(404).json({ error: 'Producto no encontrado en su inventario.' });
+      const qty = Math.max(0, Number(line.cantidad || 0));
+      if (qty <= 0) return res.status(400).json({ error: 'La cantidad debe ser mayor a cero.' });
+
+      if (line.modalidad === 'KILO') {
+        if (prod.kilosSueltos < qty) {
+          return res.status(400).json({ error: `Stock insuficiente en kilos para ${prod.nombre}.` });
+        }
+      } else if (prod.quintalesCerrados < qty) {
+        return res.status(400).json({
+          error: `Stock insuficiente en quintales cerrados para ${prod.nombre} (${prod.marca}). Disponible: ${prod.quintalesCerrados} qq.`,
+        });
+      }
+
+      const unitPrice =
+        line.precioUnitario !== undefined
+          ? Number(line.precioUnitario)
+          : line.modalidad === 'KILO'
+          ? prod.precioKilo
+          : prod.precioQuintal;
+      const unitCost =
+        line.modalidad === 'KILO' && prod.presentacionKg > 0
+          ? round2(prod.costoPromedioQuintal / prod.presentacionKg)
+          : prod.costoPromedioQuintal;
+      const subtotal = round2(qty * unitPrice);
+      total = round2(total + subtotal);
+      costoTotal = round2(costoTotal + qty * unitCost);
+      builtItems.push({
+        productoId: prod.id,
+        productoNombre: prod.nombre,
+        marca: prod.marca,
+        presentacionKg: prod.presentacionKg,
+        modalidad: line.modalidad || 'QUINTAL',
+        cantidad: qty,
+        precioUnitario: unitPrice,
+        costoUnitarioEstimado: unitCost,
+        subtotal,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const prefix = businessId === 'neg_mama' ? 'PED-M' : businessId === 'neg_hermano' ? 'PED-H' : 'PED-P';
+    const numero = nextDocNumber(
+      prefix,
+      db.sales.filter((s) => s.negocioId === businessId).map((s) => s.numero)
+    );
+    const customerNombre = `${targetBiz.nombre} (${targetBiz.nombreCorto})`;
+
+    for (const item of builtItems) {
+      const prod = db.products.find((p) => p.id === item.productoId)!;
+      if (item.modalidad === 'KILO') {
+        prod.kilosSueltos = round2(prod.kilosSueltos - item.cantidad);
+      } else {
+        prod.quintalesCerrados = round2(prod.quintalesCerrados - item.cantidad);
+      }
+      db.movements.unshift({
+        id: uid('mov'),
+        negocioId: businessId,
+        fecha: nowIso,
+        productoId: prod.id,
+        productoNombre: prod.nombre,
+        marca: prod.marca,
+        presentacionKg: prod.presentacionKg,
+        tipo: 'VENTA_INTERNA',
+        deltaQuintales: item.modalidad === 'QUINTAL' ? -item.cantidad : 0,
+        deltaKilos: item.modalidad === 'KILO' ? -item.cantidad : 0,
+        saldoQuintales: prod.quintalesCerrados,
+        saldoKilos: prod.kilosSueltos,
+        referencia: numero,
+        motivo: `Venta entre negocios a ${targetBiz.nombre} (pendiente de confirmar recepción)`,
+        usuarioNombre: user.nombre,
+      });
+    }
+
+    let montoPagado = 0;
+    if (body.tipoPago === 'CONTADO') {
+      montoPagado = total;
+    } else if (body.tipoPago === 'PARCIAL') {
+      montoPagado = Math.min(total, Math.max(0, round2(Number(body.pagoInicial || 0))));
+    }
+    const saldoPendiente = round2(total - montoPagado) < 0.01 ? 0 : round2(total - montoPagado);
+    const estado: SaleOrder['estado'] =
+      saldoPendiente === 0 ? 'PAGADO' : montoPagado > 0 ? 'PARCIAL' : 'PENDIENTE';
+    const metodo = body.metodoPago || 'TRANSFERENCIA_QR';
+    const pagos =
+      montoPagado > 0
+        ? [
+            {
+              id: uid('pag'),
+              fecha: nowIso,
+              monto: montoPagado,
+              metodoPago: metodo,
+              nota: body.nota || 'Pago inicial venta entre negocios',
+              usuarioNombre: user.nombre,
+            },
+          ]
+        : [];
+
+    if (montoPagado > 0) {
+      db.cashMovements.unshift({
+        id: uid('cash'),
+        negocioId: businessId,
+        fecha: nowIso,
+        tipo: 'INGRESO',
+        categoria: 'REEMBOLSO_INTERNO',
+        concepto: `Cobro inicial venta interna ${numero} · ${targetBiz.nombre}`,
+        monto: montoPagado,
+        metodoPago: metodo,
+        referencia: numero,
+        usuarioNombre: user.nombre,
+      });
+    }
+
+    const sale: SaleOrder = {
+      id: uid('sal'),
+      numero,
+      negocioId: businessId,
+      fecha: nowIso,
+      clienteId: `biz_${targetBiz.id}`,
+      clienteNombre: customerNombre,
+      destinoNegocioId: targetBiz.id,
+      items: builtItems,
+      total,
+      costoTotalEstimado: round2(costoTotal),
+      tipoPago: body.tipoPago || 'CREDITO',
+      montoPagado,
+      saldoPendiente,
+      pagos,
+      estado,
+      usuarioNombre: user.nombre,
+    };
+    db.sales.unshift(sale);
+
+    const itemSummary = builtItems
+      .map((it) => `${it.cantidad} ${it.modalidad === 'QUINTAL' ? 'qq' : 'kg'} ${it.productoNombre} (${it.marca})`)
+      .join(', ');
+
+    const interDebt: InterBusinessDebt = {
+      id: uid('int'),
+      fecha: nowIso,
+      tipo: 'VENTA_INTERNA',
+      acreedorNegocioId: businessId,
+      acreedorNombre: biz.nombre,
+      deudorNegocioId: targetBiz.id,
+      deudorNombre: targetBiz.nombre,
+      concepto: `Venta entre negocios: ${itemSummary}${body.nota ? ` · ${body.nota}` : ''}`,
+      referenciaDocumento: numero,
+      ventaOrigenId: sale.id,
+      confirmacionEstado: 'PENDIENTE_CONFIRMACION',
+      items: builtItems.map((it) => ({
+        productoIdOrigen: it.productoId,
+        productoNombre: it.productoNombre,
+        marca: it.marca,
+        presentacionKg: it.presentacionKg,
+        modalidad: it.modalidad,
+        cantidad: it.cantidad,
+        precioUnitario: it.precioUnitario,
+        subtotal: it.subtotal,
+      })),
+      montoTotal: total,
+      montoPagado,
+      saldoPendiente,
+      estado,
+      abonos: [...pagos],
+    };
+    db.interDebts.unshift(interDebt);
+
+    logAudit(db, businessId, user.nombre, 'VENTA_ENTRE_NEGOCIOS', 'Venta Interna', numero, `${targetBiz.nombre} · Total Bs ${total}`);
+    saveDb(db, `Venta entre negocios ${numero}`);
+    res.json({ sale, interDebt });
   });
 
   app.post('/api/sales/:id/void', (req, res) => {
@@ -1286,6 +1557,13 @@ export function createApiApp(): express.Express {
     const sale = db.sales.find((s) => s.id === req.params.id && s.negocioId === businessId);
     if (!sale) return res.status(404).json({ error: 'Pedido no encontrado.' });
     if (sale.estado === 'ANULADO') return res.status(400).json({ error: 'El pedido ya está anulado.' });
+
+    const linkedDebt = db.interDebts.find((d) => d.ventaOrigenId === sale.id);
+    if (linkedDebt && linkedDebt.confirmacionEstado === 'CONFIRMADA') {
+      return res.status(400).json({
+        error: 'El negocio comprador ya confirmó el ingreso de esta mercadería al inventario.',
+      });
+    }
 
     const motivo = String(req.body.motivo || '').trim();
     if (!motivo) return res.status(400).json({ error: 'Debe indicar el motivo de anulación.' });
@@ -1332,6 +1610,12 @@ export function createApiApp(): express.Express {
         referencia: sale.numero,
         usuarioNombre: user.nombre,
       });
+    }
+
+    if (linkedDebt) {
+      linkedDebt.confirmacionEstado = 'RECHAZADA';
+      linkedDebt.estado = 'ANULADO';
+      linkedDebt.saldoPendiente = 0;
     }
 
     sale.estado = 'ANULADO';
@@ -1697,10 +1981,302 @@ export function createApiApp(): express.Express {
     res.json({ loan });
   });
 
-  // --- INTER-BUSINESS DEBTS & REIMBURSEMENTS ---
+  // --- INTER-BUSINESS DEBTS, CONFIRMATION & REIMBURSEMENTS ---
+  app.post('/api/inter-debts/:id/confirm', (req, res) => {
+    const db = loadDb();
+    const auth = resolveSessionAny(db, req, ['prestamos_gestionar', 'compras_crear']);
+    if ('error' in auth) return res.status(auth.errorStatus).json({ error: auth.error });
+
+    const { user, businessId } = auth;
+    const debt = db.interDebts.find((d) => d.id === req.params.id);
+    if (!debt) return res.status(404).json({ error: 'Operación entre negocios no encontrada.' });
+    if (debt.deudorNegocioId !== businessId) {
+      return res.status(403).json({
+        error: 'Solo el negocio comprador/receptor puede confirmar el ingreso al inventario.',
+      });
+    }
+    if (debt.confirmacionEstado !== 'PENDIENTE_CONFIRMACION' || debt.compraDestinoId) {
+      return res.status(400).json({ error: 'Esta compra ya fue confirmada o rechazada anteriormente.' });
+    }
+
+    const sellerBiz = db.businesses.find((b) => b.id === debt.acreedorNegocioId)!;
+    const buyerBiz = db.businesses.find((b) => b.id === businessId)!;
+    const originSale = debt.ventaOrigenId
+      ? db.sales.find((s) => s.id === debt.ventaOrigenId)
+      : undefined;
+
+    const sourceItems =
+      debt.items && debt.items.length > 0
+        ? debt.items
+        : originSale
+        ? originSale.items.map((it) => ({
+            productoIdOrigen: it.productoId,
+            productoNombre: it.productoNombre,
+            marca: it.marca,
+            presentacionKg: it.presentacionKg,
+            modalidad: it.modalidad,
+            cantidad: it.cantidad,
+            precioUnitario: it.precioUnitario,
+            subtotal: it.subtotal,
+          }))
+        : [];
+
+    if (sourceItems.length === 0) {
+      return res.status(400).json({ error: 'No hay ítems detallados para ingresar al inventario.' });
+    }
+
+    let siblingSupplier = db.suppliers.find(
+      (s) => s.negocioId === buyerBiz.id && s.negocioVinculadoId === sellerBiz.id
+    );
+    if (!siblingSupplier) {
+      siblingSupplier = {
+        id: uid('sup'),
+        negocioId: buyerBiz.id,
+        nombre: `${sellerBiz.nombre} (${sellerBiz.titular})`,
+        telefono: sellerBiz.telefono,
+        ciudad: sellerBiz.ciudad,
+        nit: sellerBiz.nit,
+        tipo: 'INTER_NEGOCIO',
+        negocioVinculadoId: sellerBiz.id,
+      };
+      db.suppliers.push(siblingSupplier);
+    }
+
+    const targetPrefix =
+      buyerBiz.id === 'neg_mama' ? 'COM-M' : buyerBiz.id === 'neg_hermano' ? 'COM-H' : 'COM-P';
+    const targetPurNum = nextDocNumber(
+      targetPrefix,
+      db.purchases.filter((p) => p.negocioId === buyerBiz.id).map((p) => p.numero)
+    );
+    const nowIso = new Date().toISOString();
+    const targetPurItems = [];
+
+    for (const sItem of sourceItems) {
+      let destProd = db.products.find(
+        (p) =>
+          p.negocioId === buyerBiz.id &&
+          p.nombre.toLowerCase() === sItem.productoNombre.toLowerCase() &&
+          p.marca.toLowerCase() === sItem.marca.toLowerCase() &&
+          p.presentacionKg === sItem.presentacionKg
+      );
+      if (!destProd) {
+        destProd = {
+          id: uid('prod'),
+          negocioId: buyerBiz.id,
+          sku: `${sItem.productoNombre.slice(0, 3)}-${sItem.marca.slice(0, 3)}-${sItem.presentacionKg}`.toUpperCase(),
+          nombre: sItem.productoNombre,
+          marca: sItem.marca,
+          categoria: 'Abarrotes',
+          presentacionKg: sItem.presentacionKg,
+          unidadLabel: 'Quintal',
+          quintalesCerrados: 0,
+          kilosSueltos: 0,
+          permiteFraccionado: buyerBiz.configuracion.permitirVentaPorKilo,
+          precioQuintal: round2(sItem.precioUnitario * 1.1),
+          precioKilo: buyerBiz.configuracion.permitirVentaPorKilo
+            ? round2((sItem.precioUnitario / sItem.presentacionKg) * 1.15)
+            : 0,
+          costoPromedioQuintal:
+            sItem.modalidad === 'QUINTAL'
+              ? sItem.precioUnitario
+              : round2(sItem.precioUnitario * sItem.presentacionKg),
+          stockMinimoQuintales: 5,
+          activo: true,
+        };
+        db.products.push(destProd);
+      }
+
+      if (sItem.modalidad === 'QUINTAL') {
+        const prevVal = destProd.quintalesCerrados * destProd.costoPromedioQuintal;
+        const addVal = sItem.cantidad * sItem.precioUnitario;
+        const totalQ = destProd.quintalesCerrados + sItem.cantidad;
+        if (totalQ > 0) destProd.costoPromedioQuintal = round2((prevVal + addVal) / totalQ);
+        destProd.quintalesCerrados = round2(destProd.quintalesCerrados + sItem.cantidad);
+      } else {
+        destProd.kilosSueltos = round2(destProd.kilosSueltos + sItem.cantidad);
+      }
+
+      db.movements.unshift({
+        id: uid('mov'),
+        negocioId: buyerBiz.id,
+        fecha: nowIso,
+        productoId: destProd.id,
+        productoNombre: destProd.nombre,
+        marca: destProd.marca,
+        presentacionKg: destProd.presentacionKg,
+        tipo: 'COMPRA_INTERNA',
+        deltaQuintales: sItem.modalidad === 'QUINTAL' ? sItem.cantidad : 0,
+        deltaKilos: sItem.modalidad === 'KILO' ? sItem.cantidad : 0,
+        saldoQuintales: destProd.quintalesCerrados,
+        saldoKilos: destProd.kilosSueltos,
+        referencia: targetPurNum,
+        motivo: `Compra interna confirmada desde ${sellerBiz.nombre} (${debt.referenciaDocumento})`,
+        usuarioNombre: user.nombre,
+      });
+
+      targetPurItems.push({
+        productoId: destProd.id,
+        productoNombre: destProd.nombre,
+        marca: destProd.marca,
+        presentacionKg: destProd.presentacionKg,
+        cantidadQuintales:
+          sItem.modalidad === 'QUINTAL'
+            ? sItem.cantidad
+            : round2(sItem.cantidad / destProd.presentacionKg),
+        precioQuintal:
+          sItem.modalidad === 'QUINTAL'
+            ? sItem.precioUnitario
+            : round2(sItem.precioUnitario * destProd.presentacionKg),
+        subtotal: sItem.subtotal,
+      });
+    }
+
+    const purId = uid('pur');
+    const purchase: Purchase = {
+      id: purId,
+      numero: targetPurNum,
+      negocioId: buyerBiz.id,
+      fecha: nowIso,
+      proveedorId: siblingSupplier.id,
+      proveedorNombre: siblingSupplier.nombre,
+      items: targetPurItems,
+      total: debt.montoTotal,
+      tipoPago: originSale?.tipoPago || (debt.saldoPendiente === 0 ? 'CONTADO' : debt.montoPagado > 0 ? 'PARCIAL' : 'CREDITO'),
+      montoPagado: debt.montoPagado,
+      saldoPendiente: debt.saldoPendiente,
+      abonos: [...debt.abonos],
+      estado: debt.estado,
+      usuarioNombre: user.nombre,
+    };
+    db.purchases.unshift(purchase);
+
+    if (debt.montoPagado > 0) {
+      db.cashMovements.unshift({
+        id: uid('cash'),
+        negocioId: buyerBiz.id,
+        fecha: nowIso,
+        tipo: 'EGRESO',
+        categoria: 'REEMBOLSO_INTERNO',
+        concepto: `Pago inicial compra interna ${targetPurNum} a ${sellerBiz.nombre}`,
+        monto: debt.montoPagado,
+        metodoPago: debt.abonos[0]?.metodoPago || 'TRANSFERENCIA_QR',
+        referencia: targetPurNum,
+        usuarioNombre: user.nombre,
+      });
+    }
+
+    const originRef = originSale ? originSale.numero : debt.referenciaDocumento;
+    debt.confirmacionEstado = 'CONFIRMADA';
+    debt.compraDestinoId = purId;
+    debt.confirmadoPor = user.nombre;
+    debt.fechaConfirmacion = nowIso;
+    debt.referenciaDocumento = `${originRef} / ${targetPurNum}`;
+    debt.concepto = `Venta entre negocios (${originRef} → ${targetPurNum}) · Deuda con ${sellerBiz.nombre}`;
+
+    logAudit(
+      db,
+      businessId,
+      user.nombre,
+      'COMPRA_INTERNA_CONFIRMADA',
+      'Compra Interna',
+      targetPurNum,
+      `Confirmado ingreso desde ${sellerBiz.nombre} (${originRef}) por Bs ${debt.montoTotal}`
+    );
+    saveDb(db, `Confirmación de compra interna ${targetPurNum}`);
+    res.json({ debt, purchase });
+  });
+
+  app.post('/api/inter-debts/:id/reject', (req, res) => {
+    const db = loadDb();
+    const auth = resolveSessionAny(db, req, ['prestamos_gestionar', 'compras_crear', 'ventas_anular']);
+    if ('error' in auth) return res.status(auth.errorStatus).json({ error: auth.error });
+
+    const { user, businessId } = auth;
+    const debt = db.interDebts.find((d) => d.id === req.params.id);
+    if (!debt) return res.status(404).json({ error: 'Operación no encontrada.' });
+    if (debt.deudorNegocioId !== businessId && debt.acreedorNegocioId !== businessId) {
+      return res.status(403).json({ error: 'No autorizado para esta operación.' });
+    }
+    if (debt.confirmacionEstado !== 'PENDIENTE_CONFIRMACION') {
+      return res.status(400).json({ error: 'Solo se pueden rechazar operaciones pendientes de confirmación.' });
+    }
+
+    const motivo = String(req.body.motivo || 'Rechazada por el negocio receptor').trim();
+    const nowIso = new Date().toISOString();
+
+    if (debt.ventaOrigenId) {
+      const originSale = db.sales.find((s) => s.id === debt.ventaOrigenId);
+      if (originSale && originSale.estado !== 'ANULADO') {
+        for (const item of originSale.items) {
+          const prod = db.products.find(
+            (p) => p.id === item.productoId && p.negocioId === originSale.negocioId
+          );
+          if (prod) {
+            if (item.modalidad === 'KILO') {
+              prod.kilosSueltos = round2(prod.kilosSueltos + item.cantidad);
+            } else {
+              prod.quintalesCerrados = round2(prod.quintalesCerrados + item.cantidad);
+            }
+            db.movements.unshift({
+              id: uid('mov'),
+              negocioId: originSale.negocioId,
+              fecha: nowIso,
+              productoId: prod.id,
+              productoNombre: prod.nombre,
+              marca: prod.marca,
+              presentacionKg: prod.presentacionKg,
+              tipo: 'ANULACION',
+              deltaQuintales: item.modalidad === 'QUINTAL' ? item.cantidad : 0,
+              deltaKilos: item.modalidad === 'KILO' ? item.cantidad : 0,
+              saldoQuintales: prod.quintalesCerrados,
+              saldoKilos: prod.kilosSueltos,
+              referencia: originSale.numero,
+              motivo: `Venta interna rechazada/anulada: ${motivo}`,
+              usuarioNombre: user.nombre,
+            });
+          }
+        }
+        if (originSale.montoPagado > 0) {
+          db.cashMovements.unshift({
+            id: uid('cash'),
+            negocioId: originSale.negocioId,
+            fecha: nowIso,
+            tipo: 'EGRESO',
+            categoria: 'ANULACION',
+            concepto: `Reversión por rechazo de venta interna ${originSale.numero}`,
+            monto: originSale.montoPagado,
+            metodoPago: 'TRANSFERENCIA_QR',
+            referencia: originSale.numero,
+            usuarioNombre: user.nombre,
+          });
+        }
+        originSale.estado = 'ANULADO';
+        originSale.motivoAnulacion = motivo;
+        originSale.saldoPendiente = 0;
+      }
+    }
+
+    debt.confirmacionEstado = 'RECHAZADA';
+    debt.estado = 'ANULADO';
+    debt.saldoPendiente = 0;
+    debt.concepto = `${debt.concepto} · RECHAZADA: ${motivo}`;
+
+    logAudit(
+      db,
+      businessId,
+      user.nombre,
+      'VENTA_INTERNA_RECHAZADA',
+      'Cuenta Interna',
+      debt.referenciaDocumento,
+      motivo
+    );
+    saveDb(db);
+    res.json({ debt });
+  });
+
   app.post('/api/inter-debts/:id/pay', (req, res) => {
     const db = loadDb();
-    const auth = resolveSession(db, req, 'caja_reportes');
+    const auth = resolveSessionAny(db, req, ['prestamos_gestionar', 'caja_reportes', 'proveedores_pagar']);
     if ('error' in auth) return res.status(auth.errorStatus).json({ error: auth.error });
 
     const { user, businessId } = auth;
@@ -1708,6 +2284,14 @@ export function createApiApp(): express.Express {
     if (!debt) return res.status(404).json({ error: 'Cuenta entre negocios no encontrada.' });
     if (debt.acreedorNegocioId !== businessId && debt.deudorNegocioId !== businessId) {
       return res.status(403).json({ error: 'No autorizado para esta cuenta.' });
+    }
+    if (debt.confirmacionEstado === 'PENDIENTE_CONFIRMACION') {
+      return res.status(400).json({
+        error: 'El negocio receptor debe confirmar primero la compra e ingreso al inventario antes de registrar pagos.',
+      });
+    }
+    if (debt.estado === 'ANULADO' || debt.confirmacionEstado === 'RECHAZADA') {
+      return res.status(400).json({ error: 'Esta cuenta está anulada.' });
     }
 
     const monto = round2(Number(req.body.monto || 0));
@@ -1719,18 +2303,49 @@ export function createApiApp(): express.Express {
     const metodo = (req.body.metodoPago || 'TRANSFERENCIA_QR') as PaymentMethod;
     const nota = String(req.body.nota || 'Pago / reembolso entre negocios');
 
-    debt.abonos.push({
+    const abonoRecord = {
       id: uid('int_abo'),
       fecha: nowIso,
       monto: applied,
       metodoPago: metodo,
       nota,
       usuarioNombre: user.nombre,
-    });
+    };
+
+    debt.abonos.push(abonoRecord);
     debt.montoPagado = round2(debt.montoPagado + applied);
     debt.saldoPendiente = round2(debt.montoTotal - debt.montoPagado);
     if (debt.saldoPendiente < 0.01) debt.saldoPendiente = 0;
     debt.estado = debt.saldoPendiente === 0 ? 'PAGADO' : 'PARCIAL';
+
+    // Sync linked Purchase in debtor business without creating duplicate debt
+    const linkedPur = debt.compraDestinoId
+      ? db.purchases.find((p) => p.id === debt.compraDestinoId)
+      : db.purchases.find(
+          (p) =>
+            p.negocioId === debt.deudorNegocioId &&
+            p.estado !== 'ANULADO' &&
+            debt.referenciaDocumento.includes(p.numero)
+        );
+    if (linkedPur && linkedPur.estado !== 'ANULADO' && !linkedPur.pagadoPorOtroNegocioId) {
+      linkedPur.abonos.push({ ...abonoRecord });
+      linkedPur.montoPagado = round2(linkedPur.montoPagado + applied);
+      linkedPur.saldoPendiente = round2(linkedPur.total - linkedPur.montoPagado);
+      if (linkedPur.saldoPendiente < 0.01) linkedPur.saldoPendiente = 0;
+      linkedPur.estado = linkedPur.saldoPendiente === 0 ? 'PAGADO' : 'PARCIAL';
+    }
+
+    // Sync linked SaleOrder in creditor business
+    if (debt.ventaOrigenId) {
+      const linkedSale = db.sales.find((s) => s.id === debt.ventaOrigenId);
+      if (linkedSale && linkedSale.estado !== 'ANULADO') {
+        linkedSale.pagos.push({ ...abonoRecord });
+        linkedSale.montoPagado = round2(linkedSale.montoPagado + applied);
+        linkedSale.saldoPendiente = round2(linkedSale.total - linkedSale.montoPagado);
+        if (linkedSale.saldoPendiente < 0.01) linkedSale.saldoPendiente = 0;
+        linkedSale.estado = linkedSale.saldoPendiente === 0 ? 'PAGADO' : 'PARCIAL';
+      }
+    }
 
     // Mirror cash impact for both businesses
     db.cashMovements.unshift({
@@ -1933,14 +2548,30 @@ export function createApiApp(): express.Express {
       cantidadQuintales,
       precioFobUsd,
       tipoCambioBs,
+      tipoCambioArsPorUsd,
       fleteInternacionalBs,
       aduanaDespachanteBs,
       estibajeDescargaBs,
       otrosGastosBs,
-    } = req.body as Record<string, string | number>;
+      monedaFob,
+      monedaFlete,
+      monedaAduana,
+      monedaEstibaje,
+      monedaOtros,
+    } = req.body as Record<string, string | number | undefined>;
 
     const qty = Math.max(1, Number(cantidadQuintales || 1));
-    const fobBs = qty * Number(precioFobUsd || 0) * Number(tipoCambioBs || 6.96);
+    const rateBob =
+      Number(tipoCambioBs) > 0 ? Number(tipoCambioBs) : db.exchangeRates?.usdToBob || 6.96;
+    const rateArs =
+      Number(tipoCambioArsPorUsd) > 0
+        ? Number(tipoCambioArsPorUsd)
+        : db.exchangeRates?.usdToArs || 1200;
+
+    const validCurrency = (val: unknown, fallback: CurrencyCode): CurrencyCode =>
+      val === 'BOB' || val === 'USD' || val === 'ARS' ? val : fallback;
+
+    const fobBs = qty * Number(precioFobUsd || 0) * rateBob;
     const total = round2(
       fobBs +
         Number(fleteInternacionalBs || 0) +
@@ -1957,18 +2588,32 @@ export function createApiApp(): express.Express {
       proveedorArgentina: String(proveedorArgentina || 'Proveedor Argentina'),
       productoNombre: String(productoNombre || 'Harina 000'),
       cantidadQuintales: qty,
-      precioFobUsd: Number(precioFobUsd || 0),
-      tipoCambioBs: Number(tipoCambioBs || 6.96),
-      fleteInternacionalBs: Number(fleteInternacionalBs || 0),
-      aduanaDespachanteBs: Number(aduanaDespachanteBs || 0),
-      estibajeDescargaBs: Number(estibajeDescargaBs || 0),
-      otrosGastosBs: Number(otrosGastosBs || 0),
+      precioFobUsd: round2(Number(precioFobUsd || 0)),
+      tipoCambioBs: round2(rateBob),
+      tipoCambioArsPorUsd: round2(rateArs),
+      fleteInternacionalBs: round2(Number(fleteInternacionalBs || 0)),
+      aduanaDespachanteBs: round2(Number(aduanaDespachanteBs || 0)),
+      estibajeDescargaBs: round2(Number(estibajeDescargaBs || 0)),
+      otrosGastosBs: round2(Number(otrosGastosBs || 0)),
+      monedaFob: validCurrency(monedaFob, 'USD'),
+      monedaFlete: validCurrency(monedaFlete, 'BOB'),
+      monedaAduana: validCurrency(monedaAduana, 'BOB'),
+      monedaEstibaje: validCurrency(monedaEstibaje, 'BOB'),
+      monedaOtros: validCurrency(monedaOtros, 'BOB'),
       costoTotalBs: total,
       costoPorQuintalBs,
     };
 
     db.importSimulations.unshift(sim);
-    logAudit(db, businessId, user.nombre, 'SIMULACION_IMPORTACION', 'Importaciones', sim.id, `${sim.productoNombre}: Bs ${costoPorQuintalBs}/qq`);
+    logAudit(
+      db,
+      businessId,
+      user.nombre,
+      'SIMULACION_IMPORTACION',
+      'Importaciones',
+      sim.id,
+      `${sim.productoNombre}: Bs ${costoPorQuintalBs}/qq (TC ${sim.tipoCambioBs} Bs / ${sim.tipoCambioArsPorUsd} ARS)`
+    );
     saveDb(db);
     res.json({ simulation: sim });
   });
@@ -1997,7 +2642,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`Server running on http://0.0.0.0:${port}`);
+    console.log(`Server running on http://localhost:${port} (bound to 0.0.0.0:${port})`);
   });
 }
 

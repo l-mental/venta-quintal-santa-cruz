@@ -98,9 +98,13 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
       nota: string;
     }> = [];
 
+    const seenIds = new Set<string>();
+
     for (const s of sales) {
-      if (s.estado === 'ANULADO') continue;
+      if (s.estado === 'ANULADO' || s.destinoNegocioId) continue;
       for (const p of s.pagos) {
+        if (seenIds.has(p.id)) continue;
+        seenIds.add(p.id);
         entries.push({
           id: p.id,
           fecha: p.fecha,
@@ -118,6 +122,8 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
       for (const pur of purchases) {
         if (pur.estado === 'ANULADO') continue;
         for (const a of pur.abonos) {
+          if (seenIds.has(a.id)) continue;
+          seenIds.add(a.id);
           entries.push({
             id: a.id,
             fecha: a.fecha,
@@ -133,7 +139,10 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
     }
 
     for (const d of interDebts) {
+      if (d.estado === 'ANULADO' || d.confirmacionEstado === 'RECHAZADA') continue;
       for (const a of d.abonos) {
+        if (seenIds.has(a.id)) continue;
+        seenIds.add(a.id);
         entries.push({
           id: a.id,
           fecha: a.fecha,

@@ -157,7 +157,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
       });
       const msg = `Pedido ${res.sale.numero} registrado por ${formatBs(res.sale.total)}.${
         saleTargetType === 'NEGOCIO_HERMANO'
-          ? ' Se generó automáticamente la compra interna y cuenta entre negocios.'
+          ? ' Se envió como compra pendiente de confirmar al negocio receptor.'
           : ''
       }`;
       setSuccess(msg);

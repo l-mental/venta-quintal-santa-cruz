@@ -1,6 +1,6 @@
-import React from 'react';
-import { Menu, Moon, Sun, ShoppingCart, ArrowLeftRight } from 'lucide-react';
-import type { Business, UserAccount } from '../types.ts';
+import React, { useEffect, useRef, useState } from 'react';
+import { Menu, Moon, Sun, ShoppingCart, ArrowLeftRight, Repeat, Check, X } from 'lucide-react';
+import type { Business, ExchangeRates, UserAccount } from '../types.ts';
 import type { AppNotification } from '../lib/notifications.ts';
 import { NotificationBell } from './NotificationCenter.tsx';
 import type { NavSection } from './Sidebar.tsx';
@@ -8,6 +8,8 @@ import type { NavSection } from './Sidebar.tsx';
 interface TopHeaderProps {
   business: Business;
   user: UserAccount;
+  exchangeRates: ExchangeRates;
+  onUpdateExchangeRates: (next: { usdToBob: number; usdToArs: number }) => Promise<void>;
   darkMode: boolean;
   notifications: AppNotification[];
   dismissedNotificationIds: string[];
@@ -23,6 +25,8 @@ interface TopHeaderProps {
 export function TopHeader({
   business,
   user,
+  exchangeRates,
+  onUpdateExchangeRates,
   darkMode,
   notifications,
   dismissedNotificationIds,
@@ -35,30 +39,200 @@ export function TopHeader({
   onOpenSwitcher,
 }: TopHeaderProps) {
   const canSell = user.permisos.includes('ventas_crear');
+  const [rateMenuOpen, setRateMenuOpen] = useState(false);
+  const [bobInput, setBobInput] = useState(String(exchangeRates.usdToBob));
+  const [arsInput, setArsInput] = useState(String(exchangeRates.usdToArs));
+  const [savingRates, setSavingRates] = useState(false);
+  const [rateError, setRateError] = useState('');
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setBobInput(String(exchangeRates.usdToBob));
+    setArsInput(String(exchangeRates.usdToArs));
+  }, [exchangeRates.usdToBob, exchangeRates.usdToArs]);
+
+  useEffect(() => {
+    if (!rateMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setRateMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [rateMenuOpen]);
+
+  const draftBob = Number(bobInput) > 0 ? Number(bobInput) : exchangeRates.usdToBob;
+  const draftArs = Number(arsInput) > 0 ? Number(arsInput) : exchangeRates.usdToArs;
+  const arsToBob = draftBob / draftArs;
+  const bobToArs = draftArs / draftBob;
+
+  const handleSaveRates = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRateError('');
+    const usdToBob = Number(bobInput);
+    const usdToArs = Number(arsInput);
+    if (!Number.isFinite(usdToBob) || usdToBob <= 0) {
+      setRateError('USD → Bs debe ser mayor a 0.');
+      return;
+    }
+    if (!Number.isFinite(usdToArs) || usdToArs <= 0) {
+      setRateError('USD → ARS debe ser mayor a 0.');
+      return;
+    }
+    setSavingRates(true);
+    try {
+      await onUpdateExchangeRates({ usdToBob, usdToArs });
+      setRateMenuOpen(false);
+    } catch (err) {
+      setRateError(err instanceof Error ? err.message : 'No se pudo guardar el tipo de cambio.');
+    } finally {
+      setSavingRates(false);
+    }
+  };
 
   return (
-    <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 no-print">
+    <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4 no-print">
       {/* Zone 1: Menu trigger + Business identity */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:flex-1">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           aria-label="Abrir menú"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <span className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate">
+        <span className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate max-w-[110px] sm:max-w-[190px] xl:max-w-none">
           {business.nombre}
         </span>
-        <span className="hidden md:inline text-xs text-slate-400 dark:text-slate-500">·</span>
-        <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+        <span className="hidden xl:inline text-xs text-slate-400 dark:text-slate-500">·</span>
+        <span className="hidden xl:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
           {business.ciudad}
         </span>
       </div>
 
-      {/* Zone 2: Utility actions (Notifications + Switch account + Nocturno) */}
-      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+      {/* Zone 2 (Top Center): Live Exchange Rate Indicator & Quick Editor */}
+      <div className="relative flex items-center justify-center shrink-0" ref={popoverRef}>
+        <button
+          type="button"
+          onClick={() => {
+            setRateError('');
+            setBobInput(String(exchangeRates.usdToBob));
+            setArsInput(String(exchangeRates.usdToArs));
+            setRateMenuOpen((v) => !v);
+          }}
+          className="inline-flex items-center gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 transition-colors text-xs whitespace-nowrap"
+          title="Editar tipo de cambio USD / ARS / Bs"
+        >
+          <Repeat className="w-3.5 h-3.5 text-[#15803D] dark:text-emerald-400 shrink-0" />
+          <span className="font-semibold text-[#15803D] dark:text-emerald-400 hidden sm:inline">
+            TC
+          </span>
+          <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-100">
+            1 USD = {exchangeRates.usdToBob.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs
+          </span>
+          <span className="hidden md:inline text-slate-400 dark:text-slate-500">·</span>
+          <span className="hidden md:inline font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-100">
+            {exchangeRates.usdToArs.toLocaleString('es-BO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ARS
+          </span>
+        </button>
+
+        {rateMenuOpen && (
+          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl p-4 z-50 text-xs">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="font-display font-bold text-sm text-slate-900 dark:text-slate-100">
+                  Tipo de Cambio Global
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Se aplica dinámicamente en todo Importaciones
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRateMenuOpen(false)}
+                className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveRates} className="space-y-3">
+              <div>
+                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  1 USD en Bolivianos (Bs)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={bobInput}
+                  onChange={(e) => setBobInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono tabular-nums"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  1 USD en Pesos Argentinos (ARS)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={arsInput}
+                  onChange={(e) => setArsInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono tabular-nums"
+                  required
+                />
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 space-y-1 text-[11px] font-mono tabular-nums">
+                <div className="flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Equivalencia 1 Bs:</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {bobToArs.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ARS
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Equivalencia 1.000 ARS:</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {(arsToBob * 1000).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs
+                  </span>
+                </div>
+              </div>
+
+              {rateError && (
+                <div className="text-[11px] text-red-600 dark:text-red-400">{rateError}</div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRateMenuOpen(false)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRates}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white font-semibold"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{savingRates ? 'Guardando...' : 'Guardar TC'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {/* Zone 3: Utility actions + Primary Action */}
+      <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 lg:flex-1">
         <NotificationBell
           notifications={notifications}
           dismissedIds={dismissedNotificationIds}
@@ -70,31 +244,30 @@ export function TopHeader({
         <button
           type="button"
           onClick={onOpenSwitcher}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
         >
           <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-          <span>{business.nombreCorto}</span>
+          <span className="hidden xl:inline">{business.nombreCorto}</span>
         </button>
 
         <button
           type="button"
           onClick={onToggleDarkMode}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
           aria-label={darkMode ? 'Cambiar a modo diurno' : 'Cambiar a modo nocturno'}
         >
           {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-slate-600" />}
-          <span className="hidden md:inline">{darkMode ? 'Diurno' : 'Nocturno'}</span>
+          <span className="hidden 2xl:inline">{darkMode ? 'Diurno' : 'Nocturno'}</span>
         </button>
 
-        {/* Zone 3: Single Primary Action */}
         {canSell && (
           <button
             type="button"
             onClick={onNewSale}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#15803D] hover:bg-[#166534] text-white transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#15803D] hover:bg-[#166534] text-white transition-colors whitespace-nowrap shrink-0"
           >
             <ShoppingCart className="w-4 h-4" />
-            <span>Nueva Venta</span>
+            <span className="hidden sm:inline">Nueva Venta</span>
           </button>
         )}
       </div>

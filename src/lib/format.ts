@@ -1,9 +1,42 @@
+import type { CurrencyCode } from '../types.ts';
+
 export function formatBs(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `Bs ${safe.toLocaleString('es-BO', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+export function formatCurrency(amount: number, currency: CurrencyCode): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const formatted = safe.toLocaleString('es-BO', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (currency === 'USD') return `USD ${formatted}`;
+  if (currency === 'ARS') return `ARS ${formatted}`;
+  return `Bs ${formatted}`;
+}
+
+export function convertCurrency(
+  amount: number,
+  from: CurrencyCode,
+  to: CurrencyCode,
+  rates: { usdToBob: number; usdToArs: number }
+): number {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  if (from === to) return safeAmount;
+  const usdToBob = rates.usdToBob > 0 ? rates.usdToBob : 6.96;
+  const usdToArs = rates.usdToArs > 0 ? rates.usdToArs : 1200;
+
+  let amountInUsd = safeAmount;
+  if (from === 'BOB') amountInUsd = safeAmount / usdToBob;
+  else if (from === 'ARS') amountInUsd = safeAmount / usdToArs;
+
+  if (to === 'USD') return amountInUsd;
+  if (to === 'BOB') return amountInUsd * usdToBob;
+  return amountInUsd * usdToArs;
 }
 
 export function formatNumber(value: number, decimals = 2): string {

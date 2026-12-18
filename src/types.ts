@@ -1,5 +1,14 @@
 export type BusinessId = 'neg_mama' | 'neg_hermano' | 'neg_propio';
 
+export type CurrencyCode = 'BOB' | 'USD' | 'ARS';
+
+export interface ExchangeRates {
+  usdToBob: number;
+  usdToArs: number;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
 export type PermissionKey =
   | 'dashboard'
   | 'inventario_ver'
@@ -237,6 +246,17 @@ export interface InterBusinessLoan {
   usuarioNombre: string;
 }
 
+export interface InterBusinessDebtItem {
+  productoIdOrigen: string;
+  productoNombre: string;
+  marca: string;
+  presentacionKg: number;
+  modalidad: 'QUINTAL' | 'KILO';
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+}
+
 export interface InterBusinessDebt {
   id: string;
   fecha: string;
@@ -247,6 +267,12 @@ export interface InterBusinessDebt {
   deudorNombre: string;
   concepto: string;
   referenciaDocumento: string;
+  ventaOrigenId?: string;
+  compraDestinoId?: string;
+  confirmacionEstado: 'PENDIENTE_CONFIRMACION' | 'CONFIRMADA' | 'RECHAZADA';
+  confirmadoPor?: string;
+  fechaConfirmacion?: string;
+  items?: InterBusinessDebtItem[];
   montoTotal: number;
   montoPagado: number;
   saldoPendiente: number;
@@ -305,10 +331,16 @@ export interface ImportSimulation {
   cantidadQuintales: number;
   precioFobUsd: number;
   tipoCambioBs: number;
+  tipoCambioArsPorUsd?: number;
   fleteInternacionalBs: number;
   aduanaDespachanteBs: number;
   estibajeDescargaBs: number;
   otrosGastosBs: number;
+  monedaFob?: CurrencyCode;
+  monedaFlete?: CurrencyCode;
+  monedaAduana?: CurrencyCode;
+  monedaEstibaje?: CurrencyCode;
+  monedaOtros?: CurrencyCode;
   costoTotalBs: number;
   costoPorQuintalBs: number;
 }
@@ -328,4 +360,5 @@ export interface DatabaseState {
   auditLogs: AuditLog[];
   backups: BackupSnapshot[];
   importSimulations: ImportSimulation[];
+  exchangeRates?: ExchangeRates;
 }

@@ -56,7 +56,7 @@ export function DashboardView({ data, onNavigate }: DashboardViewProps) {
   const ticketPromedio = periodSales.length > 0 ? totalVentas / periodSales.length : 0;
 
   const totalPorCobrarClientes = sales
-    .filter((s) => s.estado !== 'ANULADO')
+    .filter((s) => s.estado !== 'ANULADO' && !s.destinoNegocioId)
     .reduce((acc, s) => acc + s.saldoPendiente, 0);
 
   const totalPorPagarProveedores = purchases
@@ -64,12 +64,26 @@ export function DashboardView({ data, onNavigate }: DashboardViewProps) {
     .reduce((acc, p) => acc + p.saldoPendiente, 0);
 
   const interPorCobrar = interDebts
-    .filter((d) => d.acreedorNegocioId === business.id && d.estado !== 'ANULADO')
+    .filter(
+      (d) =>
+        d.acreedorNegocioId === business.id &&
+        d.estado !== 'ANULADO' &&
+        d.confirmacionEstado !== 'RECHAZADA'
+    )
     .reduce((acc, d) => acc + d.saldoPendiente, 0);
 
   const interPorPagar = interDebts
-    .filter((d) => d.deudorNegocioId === business.id && d.estado !== 'ANULADO')
+    .filter(
+      (d) =>
+        d.deudorNegocioId === business.id &&
+        d.estado !== 'ANULADO' &&
+        d.confirmacionEstado === 'CONFIRMADA'
+    )
     .reduce((acc, d) => acc + d.saldoPendiente, 0);
+
+  const pendingIncomingInterPurchases = interDebts.filter(
+    (d) => d.deudorNegocioId === business.id && d.confirmacionEstado === 'PENDIENTE_CONFIRMACION'
+  );
 
   const activeLoans = loans.filter((l) => l.estado !== 'DEVUELTO' && l.estado !== 'ANULADO');
   const lowStockProducts = products.filter(
@@ -145,6 +159,28 @@ export function DashboardView({ data, onNavigate }: DashboardViewProps) {
           )}
         </div>
       </div>
+
+      {pendingIncomingInterPurchases.length > 0 && currentUser.permisos.includes('prestamos_gestionar') && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+          <div className="text-xs">
+            <div className="font-bold text-amber-900 dark:text-amber-200">
+              Tienes {pendingIncomingInterPurchases.length} compra(s) entre negocios pendiente(s) de confirmar
+            </div>
+            <div className="text-amber-800 dark:text-amber-300 mt-0.5">
+              {pendingIncomingInterPurchases
+                .map((p) => `${p.acreedorNombre} (${p.referenciaDocumento} · ${formatBs(p.montoTotal)})`)
+                .join(' · ')}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('internegocios')}
+            className="px-3.5 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+          >
+            Revisar y Confirmar
+          </button>
+        </div>
+      )}
 
       {/* Period Performance Block */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
