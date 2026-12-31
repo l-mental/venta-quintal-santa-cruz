@@ -3,6 +3,7 @@ import { Plus, ShieldCheck } from 'lucide-react';
 import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import type { PermissionKey, UserAccount, UserRole } from '../types.ts';
 import type { ToastMessage } from '../lib/notifications.ts';
+import { InlineAlert } from './InlineAlert.tsx';
 
 interface TeamPermissionsViewProps {
   data: WorkspaceData;
@@ -130,21 +131,17 @@ export function TeamPermissionsView({ data, onRefresh, onToast }: TeamPermission
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-          {error}
-        </div>
+        <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300">
-          {success}
-        </div>
+        <InlineAlert variant="success" message={success} onDismiss={() => setSuccess('')} />
       )}
 
       <div className="space-y-4">
         {users.map((u) => (
           <div
             key={u.id}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
+            className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-3">
@@ -193,7 +190,7 @@ export function TeamPermissionsView({ data, onRefresh, onToast }: TeamPermission
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleCreateUser}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">
               Agregar Usuario a {business.nombre}

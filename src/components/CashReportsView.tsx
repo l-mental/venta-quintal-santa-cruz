@@ -4,6 +4,7 @@ import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import { exportToCsv, formatBs, formatDateTime } from '../lib/format.ts';
 import type { PaymentMethod } from '../types.ts';
 import type { ToastMessage } from '../lib/notifications.ts';
+import { InlineAlert } from './InlineAlert.tsx';
 
 interface CashReportsViewProps {
   data: WorkspaceData;
@@ -258,7 +259,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
 
       {/* Summary Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-1">
           <div className="text-xs text-slate-500">Ingresos Recibidos (Caja)</div>
           <div className="font-mono tabular-nums font-bold text-xl text-emerald-600 dark:text-emerald-400">
             {formatBs(ingresosCaja)}
@@ -266,7 +267,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
           <div className="text-[11px] text-slate-500">Ventas contado + cobranzas</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-1">
           <div className="text-xs text-slate-500">Egresos Realizados (Caja)</div>
           <div className="font-mono tabular-nums font-bold text-xl text-red-600 dark:text-red-400">
             {formatBs(egresosCaja)}
@@ -274,7 +275,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
           <div className="text-[11px] text-slate-500">Compras + pagos a proveedores + gastos</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-1">
           <div className="text-xs text-slate-500">Ganancia Bruta / Resultado Neto</div>
           <div className="font-mono tabular-nums font-bold text-xl text-[#15803D] dark:text-emerald-400">
             {formatBs(resultadoNeto)}
@@ -284,7 +285,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-1">
           <div className="text-xs text-slate-500">Valor del Inventario Propio</div>
           <div className="font-mono tabular-nums font-bold text-xl text-slate-900 dark:text-slate-100">
             {formatBs(valorInventarioCosto)}
@@ -297,7 +298,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
 
       {/* Balance Breakdown */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-2">
           <div className="font-display font-bold text-sm">Operaciones del Período</div>
           <div className="flex justify-between">
             <span className="text-slate-500">Ventas facturadas:</span>
@@ -313,7 +314,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-2">
           <div className="font-display font-bold text-sm">Cuentas por Cobrar Totales</div>
           <div className="flex justify-between">
             <span className="text-slate-500">Deudas de clientes:</span>
@@ -331,7 +332,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-2">
           <div className="font-display font-bold text-sm">Cuentas por Pagar Totales</div>
           <div className="flex justify-between">
             <span className="text-slate-500">Deudas a proveedores:</span>
@@ -352,7 +353,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
 
       {/* Payment Method Breakdown & Top Products */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4">
           <div>
             <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
               Desglose por Método de Pago
@@ -403,7 +404,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
           )}
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4">
           <div>
             <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
               Productos Más Vendidos del Período
@@ -456,7 +457,7 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
       </div>
 
       {/* Cash Movements Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
           <h2 className="font-display font-bold text-base">Libro de Caja y Pagos</h2>
         </div>
@@ -519,10 +520,10 @@ export function CashReportsView({ data, onRefresh, onToast }: CashReportsViewPro
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 no-print">
           <form
             onSubmit={handleSaveCashMove}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">Registrar Movimiento de Caja</h3>
-            {error && <div className="text-red-600">{error}</div>}
+            {error && <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />}
             <div>
               <label className="block font-medium mb-1">Tipo</label>
               <select

@@ -1,0 +1,436 @@
+{
+  "version": 1,
+  "administradoraFondo": "Daniela Oblitas Vega",
+  "workers": [
+    {
+      "id": "est_w1",
+      "nombreCompleto": "Juan Carlos Quispe",
+      "celular": "76512034",
+      "ci": "8912456 SC",
+      "notas": "Encargado de descarga en camión",
+      "activo": true,
+      "fechaIngreso": "2026-12-21"
+    },
+    {
+      "id": "est_w2",
+      "nombreCompleto": "Marco Antonio Condori",
+      "celular": "71098421",
+      "ci": "9431208 SC",
+      "notas": "Turno completo",
+      "activo": true,
+      "fechaIngreso": "2026-12-21"
+    },
+    {
+      "id": "est_w3",
+      "nombreCompleto": "Luis Fernando Mamani",
+      "celular": "78432109",
+      "ci": "7810294 SC",
+      "notas": "Apoya también en externos",
+      "activo": true,
+      "fechaIngreso": "2026-12-21"
+    },
+    {
+      "id": "est_w4",
+      "nombreCompleto": "Ramiro Choque Vargas",
+      "celular": "72156789",
+      "ci": "1029384 SC",
+      "notas": "Suele ingresar más tarde algunos días",
+      "activo": true,
+      "fechaIngreso": "2026-12-21"
+    },
+    {
+      "id": "est_w5",
+      "nombreCompleto": "Pedro Gutiérrez (Inactivo)",
+      "celular": "75011223",
+      "ci": "6543219 SC",
+      "notas": "Se retiró la semana pasada",
+      "activo": false,
+      "fechaIngreso": "2026-11-21"
+    }
+  ],
+  "attendances": [
+    {
+      "id": "att_prev_1",
+      "workerId": "est_w1",
+      "fecha": "2026-12-23",
+      "horaEntrada": "07:30",
+      "horaSalida": "17:00"
+    },
+    {
+      "id": "att_prev_2",
+      "workerId": "est_w2",
+      "fecha": "2026-12-23",
+      "horaEntrada": "07:30",
+      "horaSalida": "17:00"
+    },
+    {
+      "id": "att_prev_3",
+      "workerId": "est_w3",
+      "fecha": "2026-12-23",
+      "horaEntrada": "07:30",
+      "horaSalida": "17:00"
+    },
+    {
+      "id": "att_t1",
+      "workerId": "est_w1",
+      "fecha": "2026-12-31",
+      "horaEntrada": "07:30",
+      "horaSalida": null
+    },
+    {
+      "id": "att_t2",
+      "workerId": "est_w2",
+      "fecha": "2026-12-31",
+      "horaEntrada": "07:30",
+      "horaSalida": null
+    },
+    {
+      "id": "att_t3",
+      "workerId": "est_w3",
+      "fecha": "2026-12-31",
+      "horaEntrada": "07:30",
+      "horaSalida": "14:00",
+      "observacion": "Se retiró a las 14:00"
+    },
+    {
+      "id": "att_t4",
+      "workerId": "est_w4",
+      "fecha": "2026-12-31",
+      "horaEntrada": "09:00",
+      "horaSalida": null,
+      "observacion": "Llegó a las 09:00"
+    }
+  ],
+  "catalog": [
+    {
+      "id": "cat_1",
+      "nombre": "Harina 000 Cañuelas 25 kg",
+      "categoria": "MERCADERIA",
+      "origen": "A&K",
+      "unidadSugerida": "qq",
+      "precioReferencia": 0,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_2",
+      "nombre": "Azúcar Guabirá 46 kg",
+      "categoria": "MERCADERIA",
+      "origen": "DISTRIBUIDORA IAN",
+      "unidadSugerida": "qq",
+      "precioReferencia": 0,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_3",
+      "nombre": "Arroz Grano de Oro 46 kg",
+      "categoria": "MERCADERIA",
+      "origen": "Carlita",
+      "unidadSugerida": "qq",
+      "precioReferencia": 0,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_4",
+      "nombre": "Aceite Fino 1 L (caja x12)",
+      "categoria": "MERCADERIA",
+      "origen": "Carlita",
+      "unidadSugerida": "cajas",
+      "precioReferencia": 0,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_5",
+      "nombre": "Fideo Lazzaroni (paquete)",
+      "categoria": "MERCADERIA",
+      "origen": "EXTERNO",
+      "unidadSugerida": "paquetes",
+      "precioReferencia": 0,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_6",
+      "nombre": "Soda Coca-Cola 2 L",
+      "categoria": "CONSUMO_PERSONAL",
+      "origen": "A&K",
+      "unidadSugerida": "unidad",
+      "precioReferencia": 14,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_7",
+      "nombre": "Agua Vital 600 ml",
+      "categoria": "CONSUMO_PERSONAL",
+      "origen": "DISTRIBUIDORA IAN",
+      "unidadSugerida": "unidad",
+      "precioReferencia": 5,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_8",
+      "nombre": "Energizante Volt 500 ml",
+      "categoria": "CONSUMO_PERSONAL",
+      "origen": "Carlita",
+      "unidadSugerida": "unidad",
+      "precioReferencia": 10,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "cat_9",
+      "nombre": "Soda Sprite / Fanta 500 ml",
+      "categoria": "CONSUMO_PERSONAL",
+      "origen": "A&K",
+      "unidadSugerida": "unidad",
+      "precioReferencia": 6,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job_p1",
+      "codigo": "EST-001",
+      "fecha": "2026-12-23",
+      "hora": "08:30",
+      "tipoTrabajo": "DESCARGA_TIENDA",
+      "cuentaTipo": "TIENDA",
+      "cuentaNombre": "DISTRIBUIDORA IAN",
+      "unidadTipo": "QUINTAL",
+      "cantidad": 120,
+      "tarifaUnitaria": 1.2,
+      "totalBs": 144,
+      "responsable": "Daniela Oblitas Vega",
+      "productos": [
+        {
+          "catalogItemId": "cat_2",
+          "nombre": "Azúcar Guabirá 46 kg",
+          "cantidad": 120,
+          "unidad": "qq"
+        }
+      ],
+      "notas": "Descarga camión ingenio",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "job_p2",
+      "codigo": "EST-002",
+      "fecha": "2026-12-23",
+      "hora": "11:00",
+      "tipoTrabajo": "CARGADA_CAMIONETA",
+      "cuentaTipo": "TIENDA",
+      "cuentaNombre": "A&K",
+      "unidadTipo": "CAJA_PAQUETE",
+      "cantidad": 60,
+      "tarifaUnitaria": 0.5,
+      "totalBs": 30,
+      "responsable": "Encargado A&K",
+      "productos": [
+        {
+          "catalogItemId": "cat_4",
+          "nombre": "Aceite Fino 1 L (caja x12)",
+          "cantidad": 60,
+          "unidad": "cajas"
+        }
+      ],
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "job_t1",
+      "codigo": "EST-003",
+      "fecha": "2026-12-31",
+      "hora": "08:00",
+      "tipoTrabajo": "TRASPASO_DIRECTO",
+      "cuentaTipo": "TIENDA",
+      "cuentaNombre": "A&K",
+      "unidadTipo": "QUINTAL",
+      "cantidad": 50,
+      "tarifaUnitaria": 1.2,
+      "totalBs": 60,
+      "responsable": "Encargado A&K",
+      "productos": [
+        {
+          "catalogItemId": "cat_1",
+          "nombre": "Harina 000 Cañuelas 25 kg",
+          "cantidad": 50,
+          "unidad": "qq"
+        }
+      ],
+      "notas": "Traspaso directo camión a cliente (antes de la llegada de Ramiro)",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "job_t2",
+      "codigo": "EST-004",
+      "fecha": "2026-12-31",
+      "hora": "10:30",
+      "tipoTrabajo": "DESCARGA_TIENDA",
+      "cuentaTipo": "TIENDA",
+      "cuentaNombre": "Carlita",
+      "unidadTipo": "QUINTAL",
+      "cantidad": 80,
+      "tarifaUnitaria": 1.2,
+      "totalBs": 96,
+      "responsable": "Carlita",
+      "productos": [
+        {
+          "catalogItemId": "cat_3",
+          "nombre": "Arroz Grano de Oro 46 kg",
+          "cantidad": 80,
+          "unidad": "qq"
+        }
+      ],
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "job_t3",
+      "codigo": "EST-005",
+      "fecha": "2026-12-31",
+      "hora": "15:00",
+      "tipoTrabajo": "TRABAJO_EXTERNO",
+      "cuentaTipo": "EXTERNO",
+      "cuentaNombre": "Panadería El Trigal",
+      "unidadTipo": "QUINTAL",
+      "cantidad": 25,
+      "tarifaUnitaria": 1.2,
+      "totalBs": 30,
+      "responsable": "Don Roberto (Panadería)",
+      "productos": [
+        {
+          "catalogItemId": "cat_1",
+          "nombre": "Harina 000 Cañuelas 25 kg",
+          "cantidad": 25,
+          "unidad": "qq"
+        }
+      ],
+      "notas": "Descarga externa (Luis ya se había retirado)",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    }
+  ],
+  "accountPayments": [
+    {
+      "id": "pay_p1",
+      "cuentaTipo": "TIENDA",
+      "cuentaNombre": "DISTRIBUIDORA IAN",
+      "montoBs": 144,
+      "fecha": "2026-12-27",
+      "entregadoPor": "Daniela Oblitas Vega",
+      "recibidoPor": "Daniela Oblitas Vega (Fondo)",
+      "metodoPago": "EFECTIVO",
+      "referencia": "Pago semana pasada",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "pay_p2",
+      "cuentaTipo": "TIENDA",
+      "cuentaNombre": "A&K",
+      "montoBs": 50,
+      "fecha": "2026-12-31",
+      "entregadoPor": "A&K",
+      "recibidoPor": "Daniela Oblitas Vega",
+      "metodoPago": "TRANSFERENCIA_QR",
+      "referencia": "Abono parcial",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    }
+  ],
+  "advances": [
+    {
+      "id": "adv_1",
+      "workerId": "est_w1",
+      "fecha": "2026-12-31",
+      "montoBs": 20,
+      "entregadoPor": "Daniela Oblitas Vega",
+      "notas": "Adelanto para pasajes",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    }
+  ],
+  "consumptions": [
+    {
+      "id": "con_1",
+      "workerId": "est_w2",
+      "fecha": "2026-12-31",
+      "tiendaOrigen": "A&K",
+      "catalogItemId": "cat_6",
+      "productoNombre": "Soda Coca-Cola 2 L",
+      "cantidad": 1,
+      "precioUnitario": 14,
+      "totalBs": 14,
+      "notas": "Consumo del grupo / anotado a Marco",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "con_2",
+      "workerId": "est_w4",
+      "fecha": "2026-12-31",
+      "tiendaOrigen": "DISTRIBUIDORA IAN",
+      "catalogItemId": "cat_7",
+      "productoNombre": "Agua Vital 600 ml",
+      "cantidad": 2,
+      "precioUnitario": 5,
+      "totalBs": 10,
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    }
+  ],
+  "settlements": [
+    {
+      "id": "set_p1",
+      "semanaInicio": "2026-12-21",
+      "semanaFin": "2026-12-27",
+      "workerId": "est_w1",
+      "workerNombre": "Juan Carlos Quispe",
+      "trabajosCount": 2,
+      "totalGanadoBs": 58,
+      "totalAdelantosBs": 0,
+      "totalConsumosBs": 0,
+      "netoAPagarBs": 58,
+      "montoPagadoBs": 58,
+      "fechaPago": "2026-12-27",
+      "pagadoPor": "Daniela Oblitas Vega",
+      "metodoPago": "EFECTIVO",
+      "notas": "Liquidación semana cerrada",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "set_p2",
+      "semanaInicio": "2026-12-21",
+      "semanaFin": "2026-12-27",
+      "workerId": "est_w2",
+      "workerNombre": "Marco Antonio Condori",
+      "trabajosCount": 2,
+      "totalGanadoBs": 58,
+      "totalAdelantosBs": 0,
+      "totalConsumosBs": 0,
+      "netoAPagarBs": 58,
+      "montoPagadoBs": 58,
+      "fechaPago": "2026-12-27",
+      "pagadoPor": "Daniela Oblitas Vega",
+      "metodoPago": "EFECTIVO",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    },
+    {
+      "id": "set_p3",
+      "semanaInicio": "2026-12-21",
+      "semanaFin": "2026-12-27",
+      "workerId": "est_w3",
+      "workerNombre": "Luis Fernando Mamani",
+      "trabajosCount": 2,
+      "totalGanadoBs": 58,
+      "totalAdelantosBs": 0,
+      "totalConsumosBs": 0,
+      "netoAPagarBs": 58,
+      "montoPagadoBs": 58,
+      "fechaPago": "2026-12-27",
+      "pagadoPor": "Daniela Oblitas Vega",
+      "metodoPago": "EFECTIVO",
+      "creadoEn": "2026-12-31T13:05:20.395Z"
+    }
+  ],
+  "closedDays": [
+    {
+      "fecha": "2026-12-23",
+      "cerradoPor": "Daniela Oblitas Vega",
+      "cerradoEn": "2026-12-31T13:05:20.395Z",
+      "totalTrabajos": 2,
+      "totalGeneradoBs": 174,
+      "totalDistribuidoBs": 174,
+      "notas": "Jornada de la semana anterior cerrada"
+    }
+  ]
+}

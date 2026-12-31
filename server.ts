@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createInitialDatabase } from './server/seed.ts';
+import { createEstibadoresRouter } from './server/estibadores.ts';
 import type {
   BusinessId,
   CurrencyCode,
@@ -18,6 +19,16 @@ import type {
   SaleOrder,
   UserAccount,
 } from './src/types.ts';
+import {
+  BAG_25_KG,
+  QUINTAL_PER_BAG_25KG,
+  formatBagConversionSummary,
+  formatClosedStockWithEquivalence,
+  formatQqNum,
+  getKgPerQuintal,
+  isPresentation25Kg,
+  isValidHalfQuintal,
+} from './src/lib/units.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,6 +113,68 @@ function migrateDbIfNeeded(db: DatabaseState): DatabaseState {
   for (const sim of db.importSimulations || []) {
     if (!sim.tipoCambioArsPorUsd || sim.tipoCambioArsPorUsd <= 0) {
       sim.tipoCambioArsPorUsd = db.exchangeRates.usdToArs;
+      changed = true;
+    }
+  }
+  const har25Seeds: Product[] = [
+    {
+      id: 'prod_m_5',
+      negocioId: 'neg_mama',
+      sku: 'HAR-CAN-25',
+      nombre: 'Harina 000 (Bolsa 25 kg)',
+      marca: 'Cañuelas',
+      categoria: 'Harinas',
+      presentacionKg: 25,
+      unidadLabel: 'Bolsa',
+      quintalesCerrados: 200,
+      kilosSueltos: 0,
+      permiteFraccionado: true,
+      precioQuintal: 264,
+      precioKilo: 6.0,
+      costoPromedioQuintal: 234,
+      stockMinimoQuintales: 20,
+      activo: true,
+    },
+    {
+      id: 'prod_h_4',
+      negocioId: 'neg_hermano',
+      sku: 'HAR-CAN-25',
+      nombre: 'Harina 000 (Bolsa 25 kg)',
+      marca: 'Cañuelas',
+      categoria: 'Harinas',
+      presentacionKg: 25,
+      unidadLabel: 'Bolsa',
+      quintalesCerrados: 200,
+      kilosSueltos: 0,
+      permiteFraccionado: false,
+      precioQuintal: 260,
+      precioKilo: 0,
+      costoPromedioQuintal: 232,
+      stockMinimoQuintales: 20,
+      activo: true,
+    },
+    {
+      id: 'prod_p_5',
+      negocioId: 'neg_propio',
+      sku: 'HAR-CAN-25',
+      nombre: 'Harina 000 (Bolsa 25 kg)',
+      marca: 'Cañuelas',
+      categoria: 'Harinas',
+      presentacionKg: 25,
+      unidadLabel: 'Bolsa',
+      quintalesCerrados: 200,
+      kilosSueltos: 0,
+      permiteFraccionado: true,
+      precioQuintal: 268,
+      precioKilo: 6.2,
+      costoPromedioQuintal: 236,
+      stockMinimoQuintales: 20,
+      activo: true,
+    },
+  ];
+  for (const seedProd of har25Seeds) {
+    if (!db.products.some((p) => p.negocioId === seedProd.negocioId && p.sku === seedProd.sku)) {
+      db.products.push(seedProd);
       changed = true;
     }
   }
@@ -247,6 +320,7 @@ function resolveSessionAny(
 export function createApiApp(): express.Express {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
+  app.use('/api/estibadores', createEstibadoresRouter(DATA_DIR));
 
   // Public directory for login / business switcher
   app.get('/api/auth/directory', (_req, res) => {
@@ -416,7 +490,9 @@ export function createApiApp(): express.Express {
         saldoQuintales: product.quintalesCerrados,
         saldoKilos: product.kilosSueltos,
         referencia: product.sku,
-        motivo: 'Stock inicial al registrar producto',
+        motivo: isPresentation25Kg(product)
+          ? `Stock inicial al registrar producto (${formatBagConversionSummary(product.quintalesCerrados, product)})`
+          : 'Stock inicial al registrar producto',
         usuarioNombre: user.nombre,
       });
     }
@@ -470,14 +546,32 @@ export function createApiApp(): express.Express {
       return res.status(400).json({ error: 'Este producto no permite fraccionamiento por kilo.' });
     }
 
-    const count = Math.max(1, Math.floor(Number(req.body.cantidadQuintales || 1)));
+    const is25 = isPresentation25Kg(product);
+    const rawCount = Number(req.body.cantidadQuintales || (is25 ? QUINTAL_PER_BAG_25KG : 1));
+    if (is25) {
+      if (!isValidHalfQuintal(rawCount)) {
+        return res.status(400).json({
+          error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+        });
+      }
+    }
+    const count = is25 ? round2(rawCount) : Math.max(1, Math.floor(rawCount));
     if (product.quintalesCerrados < count) {
-      return res.status(400).json({ error: 'No hay suficientes quintales cerrados disponibles.' });
+      return res.status(400).json({
+        error: is25
+          ? `No hay suficientes bolsas/quintales cerrados. Disponible: ${formatClosedStockWithEquivalence(product.quintalesCerrados, product)}.`
+          : 'No hay suficientes quintales cerrados disponibles.',
+      });
     }
 
-    const addedKilos = round2(count * product.presentacionKg);
-    product.quintalesCerrados -= count;
+    const kgPerQq = getKgPerQuintal(product);
+    const addedKilos = round2(count * kgPerQq);
+    product.quintalesCerrados = round2(product.quintalesCerrados - count);
     product.kilosSueltos = round2(product.kilosSueltos + addedKilos);
+
+    const openMotivo = is25
+      ? `Apertura de ${formatBagConversionSummary(count, product)} (= ${formatQqNum(count)} qq) a ${addedKilos} kg disponibles`
+      : `Apertura de ${count} ${product.unidadLabel.toLowerCase()}(es) a ${addedKilos} kg disponibles`;
 
     db.movements.unshift({
       id: uid('mov'),
@@ -493,11 +587,21 @@ export function createApiApp(): express.Express {
       saldoQuintales: product.quintalesCerrados,
       saldoKilos: product.kilosSueltos,
       referencia: `AP-${Date.now().toString().slice(-4)}`,
-      motivo: req.body.motivo || `Apertura de ${count} ${product.unidadLabel.toLowerCase()}(es) a ${addedKilos} kg disponibles`,
+      motivo: req.body.motivo || openMotivo,
       usuarioNombre: user.nombre,
     });
 
-    logAudit(db, businessId, user.nombre, 'APERTURA_QUINTAL', 'Inventario', product.sku, `Se abrió ${count} qq (+${addedKilos} kg) de ${product.nombre}`);
+    logAudit(
+      db,
+      businessId,
+      user.nombre,
+      'APERTURA_QUINTAL',
+      'Inventario',
+      product.sku,
+      is25
+        ? `Se abrió ${formatBagConversionSummary(count, product)} (${formatQqNum(count)} qq · +${addedKilos} kg) de ${product.nombre}`
+        : `Se abrió ${count} qq (+${addedKilos} kg) de ${product.nombre}`
+    );
     saveDb(db);
     res.json({ product });
   });
@@ -528,6 +632,11 @@ export function createApiApp(): express.Express {
     if (q === 0 && k === 0) {
       return res.status(400).json({ error: 'Ingrese una cantidad mayor a cero.' });
     }
+    if (q > 0 && isPresentation25Kg(product) && !isValidHalfQuintal(q)) {
+      return res.status(400).json({
+        error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+      });
+    }
 
     const isPositive = tipo === 'AJUSTE_POSITIVO' || tipo === 'DEVOLUCION_CLIENTE';
     const deltaQ = isPositive ? q : -q;
@@ -539,6 +648,11 @@ export function createApiApp(): express.Express {
 
     product.quintalesCerrados = round2(product.quintalesCerrados + deltaQ);
     product.kilosSueltos = round2(product.kilosSueltos + deltaK);
+
+    const adjustMotivo =
+      q > 0 && isPresentation25Kg(product)
+        ? `${motivo.trim()} (${formatBagConversionSummary(q, product)})`
+        : motivo.trim();
 
     db.movements.unshift({
       id: uid('mov'),
@@ -554,11 +668,11 @@ export function createApiApp(): express.Express {
       saldoQuintales: product.quintalesCerrados,
       saldoKilos: product.kilosSueltos,
       referencia: `AJ-${Date.now().toString().slice(-5)}`,
-      motivo: motivo.trim(),
+      motivo: adjustMotivo,
       usuarioNombre: user.nombre,
     });
 
-    logAudit(db, businessId, user.nombre, tipo, 'Inventario', product.sku, `${motivo.trim()} (${deltaQ} qq / ${deltaK} kg)`);
+    logAudit(db, businessId, user.nombre, tipo, 'Inventario', product.sku, `${adjustMotivo} (${deltaQ} qq / ${deltaK} kg)`);
     saveDb(db);
     res.json({ product });
   });
@@ -620,6 +734,11 @@ export function createApiApp(): express.Express {
       const qty = Math.max(0, Number(line.cantidadQuintales));
       const price = Math.max(0, Number(line.precioQuintal));
       if (qty <= 0) return res.status(400).json({ error: 'Cantidad debe ser mayor a cero.' });
+      if (isPresentation25Kg(prod) && !isValidHalfQuintal(qty)) {
+        return res.status(400).json({
+          error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+        });
+      }
       const subtotal = round2(qty * price);
       total = round2(total + subtotal);
       builtItems.push({
@@ -787,9 +906,14 @@ export function createApiApp(): express.Express {
         saldoQuintales: prod.quintalesCerrados,
         saldoKilos: prod.kilosSueltos,
         referencia: numero,
-        motivo: body.intermediarioNombre
-          ? `Compra a ${supplier.nombre} (Intermediario: ${body.intermediarioNombre})`
-          : `Compra a ${supplier.nombre}`,
+        motivo: (() => {
+          const base = body.intermediarioNombre
+            ? `Compra a ${supplier.nombre} (Intermediario: ${body.intermediarioNombre})`
+            : `Compra a ${supplier.nombre}`;
+          return isPresentation25Kg(prod)
+            ? `${base} (${formatBagConversionSummary(item.cantidadQuintales, prod)} · saldo: ${formatClosedStockWithEquivalence(prod.quintalesCerrados, prod)})`
+            : base;
+        })(),
         usuarioNombre: user.nombre,
       });
     }
@@ -1118,23 +1242,29 @@ export function createApiApp(): express.Express {
         if (!biz.configuracion.permitirVentaPorKilo || !prod.permiteFraccionado) {
           return res.status(400).json({ error: `El producto ${prod.nombre} no permite venta por kilo en este negocio.` });
         }
+        const kgPerQq = getKgPerQuintal(prod);
+        const is25 = isPresentation25Kg(prod);
         if (stock.kg < qty) {
           const deficitKg = qty - stock.kg;
-          const qqNeeded = Math.ceil(deficitKg / prod.presentacionKg);
+          const qqNeeded = is25
+            ? round2(Math.ceil(deficitKg / BAG_25_KG) * QUINTAL_PER_BAG_25KG)
+            : Math.ceil(deficitKg / prod.presentacionKg);
           if (biz.configuracion.autoAbrirQuintalEnVenta && stock.qq >= qqNeeded) {
-            const addedKg = round2(qqNeeded * prod.presentacionKg);
-            stock.qq -= qqNeeded;
+            const addedKg = is25
+              ? round2(Math.ceil(deficitKg / BAG_25_KG) * BAG_25_KG)
+              : round2(qqNeeded * prod.presentacionKg);
+            stock.qq = round2(stock.qq - qqNeeded);
             stock.kg = round2(stock.kg + addedKg);
             pendingOpens.push({ prod, qqToOpen: qqNeeded, addedKg });
           } else {
             return res.status(400).json({
-              error: `Stock insuficiente en kilos para ${prod.nombre} (${prod.marca}). Disponible: ${stock.kg} kg y ${stock.qq} qq cerrados.`,
+              error: `Stock insuficiente en kilos para ${prod.nombre} (${prod.marca}). Disponible: ${stock.kg} kg y ${formatClosedStockWithEquivalence(stock.qq, prod)} cerrados.`,
             });
           }
         }
         stock.kg = round2(stock.kg - qty);
         const unitPrice = line.precioUnitario !== undefined ? Number(line.precioUnitario) : prod.precioKilo;
-        const unitCost = prod.presentacionKg > 0 ? round2(prod.costoPromedioQuintal / prod.presentacionKg) : 0;
+        const unitCost = kgPerQq > 0 ? round2(prod.costoPromedioQuintal / kgPerQq) : 0;
         const subtotal = round2(qty * unitPrice);
         total = round2(total + subtotal);
         costoTotal = round2(costoTotal + qty * unitCost);
@@ -1150,9 +1280,14 @@ export function createApiApp(): express.Express {
           subtotal,
         });
       } else {
+        if (isPresentation25Kg(prod) && !isValidHalfQuintal(qty)) {
+          return res.status(400).json({
+            error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+          });
+        }
         if (stock.qq < qty) {
           return res.status(400).json({
-            error: `Stock insuficiente en quintales cerrados para ${prod.nombre} (${prod.marca}). Disponible: ${stock.qq} qq.`,
+            error: `Stock insuficiente en quintales cerrados para ${prod.nombre} (${prod.marca}). Disponible: ${formatClosedStockWithEquivalence(stock.qq, prod)}.`,
           });
         }
         stock.qq = round2(stock.qq - qty);
@@ -1184,7 +1319,7 @@ export function createApiApp(): express.Express {
 
     // Apply stock updates and Kardex movements
     for (const openOp of pendingOpens) {
-      openOp.prod.quintalesCerrados -= openOp.qqToOpen;
+      openOp.prod.quintalesCerrados = round2(openOp.prod.quintalesCerrados - openOp.qqToOpen);
       openOp.prod.kilosSueltos = round2(openOp.prod.kilosSueltos + openOp.addedKg);
       db.movements.unshift({
         id: uid('mov'),
@@ -1200,7 +1335,9 @@ export function createApiApp(): express.Express {
         saldoQuintales: openOp.prod.quintalesCerrados,
         saldoKilos: openOp.prod.kilosSueltos,
         referencia: numero,
-        motivo: `Apertura automática al vender fraccionado (${numero})`,
+        motivo: isPresentation25Kg(openOp.prod)
+          ? `Apertura automática de ${formatBagConversionSummary(openOp.qqToOpen, openOp.prod)} al vender fraccionado (${numero})`
+          : `Apertura automática al vender fraccionado (${numero})`,
         usuarioNombre: user.nombre,
       });
     }
@@ -1212,6 +1349,11 @@ export function createApiApp(): express.Express {
       } else {
         prod.quintalesCerrados = round2(prod.quintalesCerrados - item.cantidad);
       }
+
+      const saleMotivo =
+        item.modalidad === 'QUINTAL' && isPresentation25Kg(prod)
+          ? `Pedido ${numero} · ${customerNombre} (${formatBagConversionSummary(item.cantidad, prod)} · saldo: ${formatClosedStockWithEquivalence(prod.quintalesCerrados, prod)})`
+          : `Pedido ${numero} · ${customerNombre}`;
 
       db.movements.unshift({
         id: uid('mov'),
@@ -1231,7 +1373,7 @@ export function createApiApp(): express.Express {
         saldoQuintales: prod.quintalesCerrados,
         saldoKilos: prod.kilosSueltos,
         referencia: numero,
-        motivo: `Pedido ${numero} · ${customerNombre}`,
+        motivo: saleMotivo,
         usuarioNombre: user.nombre,
       });
     }
@@ -1384,10 +1526,17 @@ export function createApiApp(): express.Express {
         if (prod.kilosSueltos < qty) {
           return res.status(400).json({ error: `Stock insuficiente en kilos para ${prod.nombre}.` });
         }
-      } else if (prod.quintalesCerrados < qty) {
-        return res.status(400).json({
-          error: `Stock insuficiente en quintales cerrados para ${prod.nombre} (${prod.marca}). Disponible: ${prod.quintalesCerrados} qq.`,
-        });
+      } else {
+        if (isPresentation25Kg(prod) && !isValidHalfQuintal(qty)) {
+          return res.status(400).json({
+            error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+          });
+        }
+        if (prod.quintalesCerrados < qty) {
+          return res.status(400).json({
+            error: `Stock insuficiente en quintales cerrados para ${prod.nombre} (${prod.marca}). Disponible: ${formatClosedStockWithEquivalence(prod.quintalesCerrados, prod)}.`,
+          });
+        }
       }
 
       const unitPrice =
@@ -1396,9 +1545,10 @@ export function createApiApp(): express.Express {
           : line.modalidad === 'KILO'
           ? prod.precioKilo
           : prod.precioQuintal;
+      const kgPerQq = getKgPerQuintal(prod);
       const unitCost =
-        line.modalidad === 'KILO' && prod.presentacionKg > 0
-          ? round2(prod.costoPromedioQuintal / prod.presentacionKg)
+        line.modalidad === 'KILO' && kgPerQq > 0
+          ? round2(prod.costoPromedioQuintal / kgPerQq)
           : prod.costoPromedioQuintal;
       const subtotal = round2(qty * unitPrice);
       total = round2(total + subtotal);
@@ -1445,7 +1595,10 @@ export function createApiApp(): express.Express {
         saldoQuintales: prod.quintalesCerrados,
         saldoKilos: prod.kilosSueltos,
         referencia: numero,
-        motivo: `Venta entre negocios a ${targetBiz.nombre} (pendiente de confirmar recepción)`,
+        motivo:
+          item.modalidad === 'QUINTAL' && isPresentation25Kg(prod)
+            ? `Venta entre negocios a ${targetBiz.nombre} (${formatBagConversionSummary(item.cantidad, prod)} · pendiente de confirmar recepción)`
+            : `Venta entre negocios a ${targetBiz.nombre} (pendiente de confirmar recepción)`,
         usuarioNombre: user.nombre,
       });
     }
@@ -1591,7 +1744,10 @@ export function createApiApp(): express.Express {
           saldoQuintales: prod.quintalesCerrados,
           saldoKilos: prod.kilosSueltos,
           referencia: sale.numero,
-          motivo: `Anulación de pedido: ${motivo}`,
+          motivo:
+            item.modalidad === 'QUINTAL' && isPresentation25Kg(prod)
+              ? `Anulación de pedido: ${motivo} (+${formatBagConversionSummary(item.cantidad, prod)})`
+              : `Anulación de pedido: ${motivo}`,
           usuarioNombre: user.nombre,
         });
       }
@@ -1789,6 +1945,11 @@ export function createApiApp(): express.Express {
     if (qty <= 0 || originProd.quintalesCerrados < qty) {
       return res.status(400).json({ error: 'Cantidad inválida o stock insuficiente en quintales cerrados.' });
     }
+    if (isPresentation25Kg(originProd) && !isValidHalfQuintal(qty)) {
+      return res.status(400).json({
+        error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+      });
+    }
 
     const nowIso = new Date().toISOString();
     const codigo = nextDocNumber('PREST', db.loans.map((l) => l.codigo));
@@ -1809,7 +1970,9 @@ export function createApiApp(): express.Express {
       saldoQuintales: originProd.quintalesCerrados,
       saldoKilos: originProd.kilosSueltos,
       referencia: codigo,
-      motivo: `Préstamo de mercadería entregado a ${destBiz.nombre}`,
+      motivo: isPresentation25Kg(originProd)
+        ? `Préstamo de mercadería entregado a ${destBiz.nombre} (${formatBagConversionSummary(qty, originProd)})`
+        : `Préstamo de mercadería entregado a ${destBiz.nombre}`,
       usuarioNombre: user.nombre,
     });
 
@@ -1848,7 +2011,9 @@ export function createApiApp(): express.Express {
       saldoQuintales: destProd.quintalesCerrados,
       saldoKilos: destProd.kilosSueltos,
       referencia: codigo,
-      motivo: `Préstamo recibido de ${originBiz.nombre} (no es compra)`,
+      motivo: isPresentation25Kg(destProd)
+        ? `Préstamo recibido de ${originBiz.nombre} (${formatBagConversionSummary(qty, destProd)} · no es compra)`
+        : `Préstamo recibido de ${originBiz.nombre} (no es compra)`,
       usuarioNombre: user.nombre,
     });
 
@@ -1898,6 +2063,11 @@ export function createApiApp(): express.Express {
     if (qty <= 0 || qty > loan.cantidadPendienteQuintales + 0.01) {
       return res.status(400).json({ error: 'Cantidad de devolución inválida o excede lo pendiente.' });
     }
+    if (isPresentation25Kg(loan) && !isValidHalfQuintal(qty)) {
+      return res.status(400).json({
+        error: 'Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).',
+      });
+    }
     const returnQty = Math.min(qty, loan.cantidadPendienteQuintales);
 
     const borrowerProd = db.products.find(
@@ -1931,7 +2101,9 @@ export function createApiApp(): express.Express {
       saldoQuintales: borrowerProd.quintalesCerrados,
       saldoKilos: borrowerProd.kilosSueltos,
       referencia: loan.codigo,
-      motivo: `Devolución de préstamo a ${loan.negocioOrigenNombre}`,
+      motivo: isPresentation25Kg(borrowerProd)
+        ? `Devolución de préstamo a ${loan.negocioOrigenNombre} (${formatBagConversionSummary(returnQty, borrowerProd)})`
+        : `Devolución de préstamo a ${loan.negocioOrigenNombre}`,
       usuarioNombre: user.nombre,
     });
 
@@ -1951,7 +2123,9 @@ export function createApiApp(): express.Express {
         saldoQuintales: lenderProd.quintalesCerrados,
         saldoKilos: lenderProd.kilosSueltos,
         referencia: loan.codigo,
-        motivo: `Devolución recibida de ${loan.negocioDestinoNombre}`,
+        motivo: isPresentation25Kg(lenderProd)
+          ? `Devolución recibida de ${loan.negocioDestinoNombre} (${formatBagConversionSummary(returnQty, lenderProd)})`
+          : `Devolución recibida de ${loan.negocioDestinoNombre}`,
         usuarioNombre: user.nombre,
       });
     }
@@ -2060,6 +2234,7 @@ export function createApiApp(): express.Express {
           p.presentacionKg === sItem.presentacionKg
       );
       if (!destProd) {
+        const kgPerQqNew = getKgPerQuintal({ presentacionKg: sItem.presentacionKg });
         destProd = {
           id: uid('prod'),
           negocioId: buyerBiz.id,
@@ -2068,18 +2243,18 @@ export function createApiApp(): express.Express {
           marca: sItem.marca,
           categoria: 'Abarrotes',
           presentacionKg: sItem.presentacionKg,
-          unidadLabel: 'Quintal',
+          unidadLabel: isPresentation25Kg({ presentacionKg: sItem.presentacionKg }) ? 'Bolsa' : 'Quintal',
           quintalesCerrados: 0,
           kilosSueltos: 0,
           permiteFraccionado: buyerBiz.configuracion.permitirVentaPorKilo,
           precioQuintal: round2(sItem.precioUnitario * 1.1),
           precioKilo: buyerBiz.configuracion.permitirVentaPorKilo
-            ? round2((sItem.precioUnitario / sItem.presentacionKg) * 1.15)
+            ? round2((sItem.precioUnitario / kgPerQqNew) * 1.15)
             : 0,
           costoPromedioQuintal:
             sItem.modalidad === 'QUINTAL'
               ? sItem.precioUnitario
-              : round2(sItem.precioUnitario * sItem.presentacionKg),
+              : round2(sItem.precioUnitario * kgPerQqNew),
           stockMinimoQuintales: 5,
           activo: true,
         };
@@ -2096,6 +2271,11 @@ export function createApiApp(): express.Express {
         destProd.kilosSueltos = round2(destProd.kilosSueltos + sItem.cantidad);
       }
 
+      const confirmMotivo =
+        sItem.modalidad === 'QUINTAL' && isPresentation25Kg(destProd)
+          ? `Compra interna confirmada desde ${sellerBiz.nombre} (${debt.referenciaDocumento} · ${formatBagConversionSummary(sItem.cantidad, destProd)})`
+          : `Compra interna confirmada desde ${sellerBiz.nombre} (${debt.referenciaDocumento})`;
+
       db.movements.unshift({
         id: uid('mov'),
         negocioId: buyerBiz.id,
@@ -2110,10 +2290,11 @@ export function createApiApp(): express.Express {
         saldoQuintales: destProd.quintalesCerrados,
         saldoKilos: destProd.kilosSueltos,
         referencia: targetPurNum,
-        motivo: `Compra interna confirmada desde ${sellerBiz.nombre} (${debt.referenciaDocumento})`,
+        motivo: confirmMotivo,
         usuarioNombre: user.nombre,
       });
 
+      const kgPerQq = getKgPerQuintal(destProd);
       targetPurItems.push({
         productoId: destProd.id,
         productoNombre: destProd.nombre,
@@ -2122,11 +2303,11 @@ export function createApiApp(): express.Express {
         cantidadQuintales:
           sItem.modalidad === 'QUINTAL'
             ? sItem.cantidad
-            : round2(sItem.cantidad / destProd.presentacionKg),
+            : round2(sItem.cantidad / kgPerQq),
         precioQuintal:
           sItem.modalidad === 'QUINTAL'
             ? sItem.precioUnitario
-            : round2(sItem.precioUnitario * destProd.presentacionKg),
+            : round2(sItem.precioUnitario * kgPerQq),
         subtotal: sItem.subtotal,
       });
     }

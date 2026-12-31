@@ -8,12 +8,60 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: Roboto, Arial, sans-serif;
+    background-image: radial-gradient(circle at 18% 0%, rgba(21, 128, 61, 0.045), transparent 42%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-image: radial-gradient(circle at 18% 0%, rgba(16, 185, 129, 0.08), transparent 46%);
   }
 
   h1, h2, h3, .font-display {
     font-family: Roboto, Arial, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid rgba(21, 128, 61, 0.55);
+    outline-offset: 2px;
+  }
+
+  .dark button:focus-visible,
+  .dark a:focus-visible,
+  .dark input:focus-visible,
+  .dark select:focus-visible,
+  .dark textarea:focus-visible {
+    outline-color: rgba(52, 211, 153, 0.55);
+  }
+
+  /* Subtle polished scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.3) transparent;
+  }
+
+  .dark * {
+    scrollbar-color: rgba(71, 85, 105, 0.5) transparent;
   }
 }
 
@@ -22,12 +70,141 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Crisp elevated panel helper */
+.surface-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -12px rgba(15, 23, 42, 0.08);
+}
+
+.dark .surface-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -14px rgba(0, 0, 0, 0.55);
+}
+
+/* Subtle executive hero wash */
+.hero-wash {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 253, 245, 0.72) 55%, rgba(255, 255, 255, 0.98) 100%);
+}
+
+.dark .hero-wash {
+  background: linear-gradient(135deg, rgba(17, 26, 21, 0.96) 0%, rgba(16, 52, 35, 0.38) 55%, rgba(15, 23, 19, 0.98) 100%);
+}
+
+/* Compositor-only micro-animations */
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes popoverFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes progressShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animate-view-enter {
+  animation: viewEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-popover-in {
+  animation: popoverFadeIn 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: modalScaleIn 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-progress {
+  transform-origin: left center;
+  animation: progressShrink linear forwards;
+}
+
+/* Refine native modal backdrops globally */
+.fixed.inset-0.z-50 {
+  backdrop-filter: blur(4px);
+}
+
+/* Subtle polish for rounded card containers across views */
+main section,
+main > div > .bg-white.border {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 8px 22px -18px rgba(15, 23, 42, 0.14);
+}
+
+.dark main section,
+.dark main > div > .bg-white.border {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 26px -18px rgba(0, 0, 0, 0.55);
+}
+
+/* Crisp table row rhythm across all operational views */
+table thead th {
+  letter-spacing: 0.01em;
+}
+
+table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-view-enter,
+  .animate-toast-in,
+  .animate-popover-in,
+  .animate-modal-in,
+  .animate-toast-progress {
+    animation: none !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
   body {
     background: #ffffff !important;
+    background-image: none !important;
     color: #0f172a !important;
   }
   .print-only-container {

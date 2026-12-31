@@ -3,6 +3,7 @@ import { Database, Download, RotateCcw, Save, History } from 'lucide-react';
 import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import { formatDateTime } from '../lib/format.ts';
 import type { ToastMessage } from '../lib/notifications.ts';
+import { InlineAlert } from './InlineAlert.tsx';
 
 interface SettingsBackupViewProps {
   data: WorkspaceData;
@@ -137,21 +138,17 @@ export function SettingsBackupView({ data, onRefresh, onToast }: SettingsBackupV
       </div>
 
       {msg && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300">
-          {msg}
-        </div>
+        <InlineAlert variant="success" message={msg} onDismiss={() => setMsg('')} />
       )}
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-          {error}
-        </div>
+        <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Business Settings */}
         <form
           onSubmit={handleSaveConfig}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+          className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs"
         >
           <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
             Modalidad de Venta y Datos de {business.nombreCorto}
@@ -234,7 +231,7 @@ export function SettingsBackupView({ data, onRefresh, onToast }: SettingsBackupV
         </form>
 
         {/* Backups */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
@@ -298,7 +295,7 @@ export function SettingsBackupView({ data, onRefresh, onToast }: SettingsBackupV
       </div>
 
       {/* Audit Log */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
           <History className="w-4 h-4 text-[#15803D]" />
           <h2 className="font-display font-bold text-base">

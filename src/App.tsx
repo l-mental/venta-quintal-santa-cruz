@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, type AuthDirectory, type WorkspaceData } from './lib/api.ts';
 import { buildWorkspaceNotifications, type ToastMessage } from './lib/notifications.ts';
 import type { BusinessId, ExchangeRates, UserAccount } from './types.ts';
@@ -57,19 +57,52 @@ export default function App() {
   });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
+  const lastAlertedBizRef = useRef<string>('');
 
   const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+    const duration = toast.durationMs || 4600;
+    setToasts((prev) => [...prev.slice(-3), { ...toast, id, durationMs: duration }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, duration);
   }, []);
 
   const notifications = useMemo(
     () => (workspace ? buildWorkspaceNotifications(workspace) : []),
     [workspace]
   );
+
+  // Surface a concise warning toast once per business switch when critical alerts exist
+  useEffect(() => {
+    if (!workspace) return;
+    const key = `${workspace.business.id}:${workspace.currentUser.id}`;
+    if (lastAlertedBizRef.current === key) return;
+    lastAlertedBizRef.current = key;
+
+    const pendingConfirm = notifications.filter((n) => n.id.startsWith('int_confirm_'));
+    const highStock = notifications.filter((n) => n.severity === 'ALTA' && n.category === 'STOCK');
+
+    if (pendingConfirm.length > 0) {
+      pushToast({
+        type: 'warning',
+        title: `${pendingConfirm.length} compra${pendingConfirm.length > 1 ? 's' : ''} por confirmar`,
+        detail: `Tienes mercadería enviada en ${workspace.business.nombre} esperando confirmación de ingreso.`,
+        durationMs: 6500,
+        actionLabel: 'Confirmar ahora',
+        onAction: () => setActiveSection('internegocios'),
+      });
+    } else if (highStock.length > 0) {
+      pushToast({
+        type: 'warning',
+        title: `${highStock.length} producto${highStock.length > 1 ? 's' : ''} en stock crítico`,
+        detail: highStock[0].title,
+        durationMs: 6000,
+        actionLabel: 'Ver almacén',
+        onAction: () => setActiveSection('inventario'),
+      });
+    }
+  }, [workspace, notifications, pushToast]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -91,7 +124,6 @@ export default function App() {
         setDirectory(dir);
         setWorkspace(ws);
       } catch (err) {
-        // Fallback to default admin if saved user no longer exists
         if (userId !== 'u_mama_admin') {
           const fallback = { userId: 'u_mama_admin', businessId: 'neg_mama' as BusinessId };
           setSession(fallback);
@@ -122,6 +154,7 @@ export default function App() {
     const nextSession = { userId: res.user.id, businessId: res.user.negocioId };
     setSession(nextSession);
     setDismissedNotificationIds([]);
+    lastAlertedBizRef.current = '';
     localStorage.setItem('abarrotes_session', JSON.stringify(nextSession));
 
     const required = SECTION_PERMS[activeSection];
@@ -152,9 +185,14 @@ export default function App() {
 
   if (loading && !workspace) {
     return (
-      <div className="min-h-screen bg-[#F6F7F9] dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-          Cargando espacio independiente del negocio...
+      <div className="min-h-screen bg-[#F4F6F5] dark:bg-[#0B120E] flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="w-9 h-9 rounded-xl bg-[#15803D]/15 border border-[#15803D]/30 flex items-center justify-center">
+            <div className="w-4 h-4 rounded-full border-2 border-[#15803D] border-t-transparent animate-spin" />
+          </div>
+          <div className="text-sm text-slate-600 dark:text-slate-300 font-medium">
+            Cargando espacio independiente del negocio...
+          </div>
         </div>
       </div>
     );
@@ -162,8 +200,8 @@ export default function App() {
 
   if (error || !workspace) {
     return (
-      <div className="min-h-screen bg-[#F6F7F9] dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-3 text-center">
+      <div className="min-h-screen bg-[#F4F6F5] dark:bg-[#0B120E] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-3 text-center shadow-lg">
           <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
             No se pudo cargar el sistema
           </h2>
@@ -171,7 +209,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleRefresh}
-            className="px-4 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-semibold"
+            className="px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#0F532B] text-white text-xs font-semibold"
           >
             Reintentar
           </button>
@@ -181,11 +219,12 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F6F7F9] dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#F4F6F5] dark:bg-[#0B120E] text-slate-900 dark:text-slate-100">
       <Sidebar
         business={workspace.business}
         user={workspace.currentUser}
         activeSection={activeSection}
+        notifications={notifications.filter((n) => !dismissedNotificationIds.includes(n.id))}
         onSelectSection={setActiveSection}
         onOpenSwitcher={() => setShowSwitcher(true)}
         mobileOpen={mobileMenuOpen}
@@ -213,6 +252,7 @@ export default function App() {
           onDismissAllNotifications={() =>
             setDismissedNotificationIds(notifications.map((n) => n.id))
           }
+          onRestoreAllNotifications={() => setDismissedNotificationIds([])}
           onNavigate={setActiveSection}
           onToggleDarkMode={() => setDarkMode((d) => !d)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -220,53 +260,63 @@ export default function App() {
           onOpenSwitcher={() => setShowSwitcher(true)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
-          {activeSection === 'dashboard' && (
-            <DashboardView data={workspace} onNavigate={setActiveSection} />
-          )}
-          {activeSection === 'inventario' && (
-            <InventoryView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
-          {activeSection === 'compras' && (
-            <PurchasesView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
-          {activeSection === 'ventas' && (
-            <SalesPosView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
-          {activeSection === 'clientes' && (
-            <CustomersReceivablesView
-              data={workspace}
-              onRefresh={handleRefresh}
-              onToast={pushToast}
-            />
-          )}
-          {activeSection === 'internegocios' && (
-            <InterBusinessView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
-          {activeSection === 'caja' && (
-            <CashReportsView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
-          {activeSection === 'usuarios' && (
-            <TeamPermissionsView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
-          {activeSection === 'importaciones' && (
-            <ImportsArgentinaView
-              data={workspace}
-              exchangeRates={
-                workspace.exchangeRates || {
-                  usdToBob: 6.96,
-                  usdToArs: 1200,
-                  updatedAt: new Date().toISOString(),
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          <div key={activeSection} className="animate-view-enter">
+            {activeSection === 'dashboard' && (
+              <DashboardView
+                data={workspace}
+                notifications={notifications}
+                dismissedIds={dismissedNotificationIds}
+                onDismissAlert={(id) =>
+                  setDismissedNotificationIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
                 }
-              }
-              onUpdateExchangeRates={handleUpdateExchangeRates}
-              onRefresh={handleRefresh}
-              onToast={pushToast}
-            />
-          )}
-          {activeSection === 'configuracion' && (
-            <SettingsBackupView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
-          )}
+                onNavigate={setActiveSection}
+              />
+            )}
+            {activeSection === 'inventario' && (
+              <InventoryView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+            {activeSection === 'compras' && (
+              <PurchasesView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+            {activeSection === 'ventas' && (
+              <SalesPosView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+            {activeSection === 'clientes' && (
+              <CustomersReceivablesView
+                data={workspace}
+                onRefresh={handleRefresh}
+                onToast={pushToast}
+              />
+            )}
+            {activeSection === 'internegocios' && (
+              <InterBusinessView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+            {activeSection === 'caja' && (
+              <CashReportsView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+            {activeSection === 'usuarios' && (
+              <TeamPermissionsView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+            {activeSection === 'importaciones' && (
+              <ImportsArgentinaView
+                data={workspace}
+                exchangeRates={
+                  workspace.exchangeRates || {
+                    usdToBob: 6.96,
+                    usdToArs: 1200,
+                    updatedAt: new Date().toISOString(),
+                  }
+                }
+                onUpdateExchangeRates={handleUpdateExchangeRates}
+                onRefresh={handleRefresh}
+                onToast={pushToast}
+              />
+            )}
+            {activeSection === 'configuracion' && (
+              <SettingsBackupView data={workspace} onRefresh={handleRefresh} onToast={pushToast} />
+            )}
+          </div>
         </main>
       </div>
 

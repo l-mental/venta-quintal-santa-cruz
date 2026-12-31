@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { InlineAlert } from './InlineAlert.tsx';
 import {
   CreditCard,
   FileText,
@@ -450,14 +451,20 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 no-print">
-          {error}
-        </div>
+        <InlineAlert
+          variant="error"
+          message={error}
+          onDismiss={() => setError('')}
+          className="no-print"
+        />
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300 no-print">
-          {success}
-        </div>
+        <InlineAlert
+          variant="success"
+          message={success}
+          onDismiss={() => setSuccess('')}
+          className="no-print"
+        />
       )}
 
       {/* TAB 1: Customer Receivables */}
@@ -466,7 +473,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
         {customerSummaries.map(({ customer, orders, openOrders, totalDeuda, totalComprado }) => (
           <div
             key={customer.id}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
+            className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
@@ -598,7 +605,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
           {supplierSummaries.map(({ supplier, purchases: supPurs, totalDeuda, totalComprado }) => (
             <div
               key={supplier.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
+              className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4"
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
@@ -689,7 +696,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
 
       {/* TAB 3: Unified Payment & Collection History */}
       {tab === 'HISTORIAL' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden no-print">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden no-print">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -740,7 +747,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 no-print">
           <form
             onSubmit={handleSupplierPaySubmit}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">
               Abonar a Proveedor · {payPurchase.numero}
@@ -812,7 +819,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 no-print">
           <form
             onSubmit={handlePaymentSubmit}
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-lg bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
               Registrar Cobro · {payCustomer.nombre}
@@ -963,7 +970,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 no-print">
           <form
             onSubmit={handleAdvanceSubmit}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">
               Registrar Anticipo · {advCustomer.nombre}
@@ -1015,7 +1022,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
       {/* Printable & Shareable Account Statement Modal */}
       {statementCustomer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 print:static print:bg-white print:p-0">
-          <div className="w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 max-h-[90vh] overflow-y-auto print-only-container">
+          <div className="animate-modal-in w-full max-w-3xl bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl print-only-container">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <div className="text-xs font-semibold text-[#15803D] dark:text-emerald-400">
@@ -1120,7 +1127,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 no-print">
           <form
             onSubmit={handleCreateCustomer}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">Registrar Nuevo Cliente</h3>
             <div>

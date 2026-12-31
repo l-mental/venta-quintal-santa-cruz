@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { InlineAlert } from './InlineAlert.tsx';
 import {
   Plus,
   Trash2,
@@ -10,6 +11,14 @@ import {
 } from 'lucide-react';
 import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import { formatBs, formatDateTime } from '../lib/format.ts';
+import {
+  formatBagConversionSummary,
+  formatBagWord,
+  formatQqNum,
+  isPresentation25Kg,
+  isValidHalfQuintal,
+  quintalesToBags25,
+} from '../lib/units.ts';
 import type {
   BusinessId,
   PaymentCondition,
@@ -107,6 +116,15 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
     e.preventDefault();
     setError('');
     setSuccess('');
+
+    for (const line of lines) {
+      const prod = products.find((p) => p.id === line.productoId);
+      if (prod && isPresentation25Kg(prod) && !isValidHalfQuintal(line.cantidadQuintales)) {
+        setError('Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).');
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       const res = await apiRequest<{ purchase: Purchase }>('/api/purchases', {
@@ -290,20 +308,16 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-          {error}
-        </div>
+        <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300">
-          {success}
-        </div>
+        <InlineAlert variant="success" message={success} onDismiss={() => setSuccess('')} />
       )}
 
       {tab === 'NUEVA' && canCreate && (
         <form
           onSubmit={handleCreatePurchase}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-5"
+          className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 sm:p-6 space-y-5"
         >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
@@ -417,18 +431,25 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-[11px] text-slate-500 mb-1">
-                        Cant. ({prod?.unidadLabel || 'Quintal'})
+                        Cant. (qq)
                       </label>
                       <input
                         type="number"
-                        min="1"
-                        step="1"
+                        min={isPresentation25Kg(prod) ? '0.5' : '1'}
+                        step={isPresentation25Kg(prod) ? '0.5' : '1'}
                         value={line.cantidadQuintales}
                         onChange={(e) =>
                           updateLine(idx, { cantidadQuintales: Number(e.target.value) })
                         }
                         className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
                       />
+                      {prod && isPresentation25Kg(prod) && Number(line.cantidadQuintales || 0) > 0 && (
+                        <div className="text-[10px] mt-1 font-mono text-emerald-700 dark:text-emerald-400">
+                          {isValidHalfQuintal(line.cantidadQuintales)
+                            ? `= ${formatBagConversionSummary(line.cantidadQuintales, prod)}`
+                            : 'Múltiplos de 0,5 qq'}
+                        </div>
+                      )}
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-[11px] text-slate-500 mb-1">Precio/qq (Bs)</label>
@@ -531,7 +552,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
       )}
 
       {tab === 'HISTORIAL' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -572,7 +593,10 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
                     <td className="py-3 px-4">
                       {pur.items.map((it, i) => (
                         <div key={i} className="text-slate-700 dark:text-slate-300">
-                          {it.cantidadQuintales} qq · {it.productoNombre} ({it.marca}) @{' '}
+                          {isPresentation25Kg(it)
+                            ? `${formatQqNum(it.cantidadQuintales)} qq (${formatQqNum(quintalesToBags25(it.cantidadQuintales))} ${formatBagWord(quintalesToBags25(it.cantidadQuintales))})`
+                            : `${it.cantidadQuintales} qq`}{' '}
+                          · {it.productoNombre} ({it.marca}) @{' '}
                           <span className="font-mono">{formatBs(it.precioQuintal)}</span>
                         </div>
                       ))}
@@ -648,7 +672,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
             return (
               <div
                 key={sup.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+                className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -699,7 +723,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleAddAbono}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">
               Registrar Abono · {abonoTarget.numero}
@@ -788,7 +812,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleVoidPurchase}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-red-600">
               Anular Compra {voidTarget.numero}
@@ -829,7 +853,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleCreateSupplier}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">Nuevo Proveedor</h3>
             <div>
@@ -894,7 +918,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
       {/* Supplier History Modal */}
       {selectedSupplier && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="animate-modal-in w-full max-w-2xl bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-lg">
                 Historial de Compras · {selectedSupplier.nombre}

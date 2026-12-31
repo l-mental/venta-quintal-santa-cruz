@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { InlineAlert } from './InlineAlert.tsx';
 import {
   Plus,
   Trash2,
@@ -11,6 +12,16 @@ import {
 } from 'lucide-react';
 import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import { formatBs, formatDateTime } from '../lib/format.ts';
+import {
+  BAG_25_KG,
+  formatBagConversionSummary,
+  formatBagWord,
+  formatClosedStockWithEquivalence,
+  formatQqNum,
+  isPresentation25Kg,
+  isValidHalfQuintal,
+  quintalesToBags25,
+} from '../lib/units.ts';
 import type { ToastMessage } from '../lib/notifications.ts';
 import type {
   BusinessId,
@@ -139,6 +150,15 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
     e.preventDefault();
     setError('');
     setSuccess('');
+
+    for (const line of cart) {
+      const prod = products.find((p) => p.id === line.productoId);
+      if (prod && line.modalidad === 'QUINTAL' && isPresentation25Kg(prod) && !isValidHalfQuintal(line.cantidad)) {
+        setError('Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).');
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       const res = await apiRequest<{ sale: SaleOrder }>('/api/sales', {
@@ -274,20 +294,16 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-          {error}
-        </div>
+        <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300">
-          {success}
-        </div>
+        <InlineAlert variant="success" message={success} onDismiss={() => setSuccess('')} />
       )}
 
       {tab === 'POS' ? (
         <form onSubmit={handleConfirmSale} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Product Quick Picker & Cart */}
-          <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-5">
+          <div className="lg:col-span-8 bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-100">
                 Productos del Pedido
@@ -353,8 +369,8 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
                         </label>
                         <input
                           type="number"
-                          min={line.modalidad === 'KILO' ? '0.5' : '1'}
-                          step={line.modalidad === 'KILO' ? '0.5' : '1'}
+                          min={line.modalidad === 'KILO' || isPresentation25Kg(prod) ? '0.5' : '1'}
+                          step={line.modalidad === 'KILO' || isPresentation25Kg(prod) ? '0.5' : '1'}
                           value={line.cantidad}
                           onChange={(e) =>
                             updateCartLine(idx, { cantidad: Number(e.target.value) })
@@ -389,29 +405,64 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
                       </div>
                     </div>
 
-                    {prod && (
-                      <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>
-                          Disponible: <strong className="font-mono">{prod.quintalesCerrados} qq cerrados</strong>
-                          {canKg && (
-                            <>
-                              {' '}
-                              · <strong className="font-mono">{prod.kilosSueltos} kg sueltos</strong>
-                              {line.modalidad === 'KILO' &&
-                                line.cantidad > prod.kilosSueltos &&
-                                business.configuracion.autoAbrirQuintalEnVenta && (
-                                  <span className="text-[#15803D] dark:text-emerald-400 ml-1">
-                                    (Se abrirá 1 quintal de {prod.presentacionKg} kg automáticamente)
-                                  </span>
-                                )}
-                            </>
+                    {prod && (() => {
+                      const is25 = isPresentation25Kg(prod);
+                      const invalidHalf =
+                        is25 &&
+                        line.modalidad === 'QUINTAL' &&
+                        line.cantidad > 0 &&
+                        !isValidHalfQuintal(line.cantidad);
+                      const remainingQq = Math.round((prod.quintalesCerrados - line.cantidad) * 100) / 100;
+                      const deficitKg = line.cantidad - prod.kilosSueltos;
+                      const bagsToOpen = is25 ? Math.ceil(deficitKg / BAG_25_KG) : Math.ceil(deficitKg / prod.presentacionKg);
+
+                      return (
+                        <div className="space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              Disponible:{' '}
+                              <strong className="font-mono">
+                                {is25
+                                  ? formatClosedStockWithEquivalence(prod.quintalesCerrados, prod)
+                                  : `${prod.quintalesCerrados} qq cerrados`}
+                              </strong>
+                              {canKg && (
+                                <>
+                                  {' '}
+                                  · <strong className="font-mono">{prod.kilosSueltos} kg sueltos</strong>
+                                  {line.modalidad === 'KILO' &&
+                                    line.cantidad > prod.kilosSueltos &&
+                                    business.configuracion.autoAbrirQuintalEnVenta && (
+                                      <span className="text-[#15803D] dark:text-emerald-400 ml-1">
+                                        {is25
+                                          ? `(Se abrirá${bagsToOpen > 1 ? 'n' : ''} ${bagsToOpen} ${formatBagWord(bagsToOpen, prod.unidadLabel)} de 25 kg automáticamente)`
+                                          : `(Se abrirá${bagsToOpen > 1 ? 'n' : ''} ${bagsToOpen} quintal${bagsToOpen > 1 ? 'es' : ''} de ${prod.presentacionKg} kg automáticamente)`}
+                                      </span>
+                                    )}
+                                </>
+                              )}
+                            </span>
+                            <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                              Subtotal: {formatBs(subtotal)}
+                            </span>
+                          </div>
+                          {is25 && line.modalidad === 'QUINTAL' && (
+                            invalidHalf ? (
+                              <div className="text-red-600 dark:text-red-400 font-medium">
+                                Ingrese múltiplos de 0,5 qq (ej: 0,5 · 1 · 1,5 · 2 · 2,5 · 3 qq). Cada bolsa de 25 kg = 0,5 qq.
+                              </div>
+                            ) : line.cantidad > 0 ? (
+                              <div className="text-emerald-700 dark:text-emerald-400 font-mono">
+                                = {formatBagConversionSummary(line.cantidad, prod)}
+                                {remainingQq >= 0
+                                  ? ` · Saldo tras venta: ${formatClosedStockWithEquivalence(remainingQq, prod)}`
+                                  : ' · Excede el stock disponible'}
+                              </div>
+                            ) : null
                           )}
-                        </span>
-                        <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
-                          Subtotal: {formatBs(subtotal)}
-                        </span>
-                      </div>
-                    )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}
@@ -419,7 +470,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
           </div>
 
           {/* Right: Customer & Payment Summary */}
-          <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 text-xs">
+          <div className="lg:col-span-4 bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4 text-xs">
             <div>
               <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Tipo de Comprador
@@ -573,7 +624,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
         </form>
       ) : (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -602,7 +653,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -634,7 +685,10 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
                       <td className="py-3 px-4">
                         {s.items.map((it, idx) => (
                           <div key={idx} className="text-slate-700 dark:text-slate-300">
-                            {it.cantidad} {it.modalidad === 'KILO' ? 'kg' : 'qq'} · {it.productoNombre} ({it.marca})
+                            {it.modalidad === 'QUINTAL' && isPresentation25Kg(it)
+                              ? `${formatQqNum(it.cantidad)} qq (${formatQqNum(quintalesToBags25(it.cantidad))} ${formatBagWord(quintalesToBags25(it.cantidad))})`
+                              : `${it.cantidad} ${it.modalidad === 'KILO' ? 'kg' : 'qq'}`}{' '}
+                            · {it.productoNombre} ({it.marca})
                           </div>
                         ))}
                         {s.estado === 'ANULADO' && (
@@ -692,7 +746,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
       {/* Printable Order Receipt Modal */}
       {receiptSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 print:static print:bg-white print:p-0">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 print-only-container">
+          <div className="animate-modal-in w-full max-w-lg bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 shadow-2xl print-only-container">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <div className="text-xs font-semibold text-[#15803D] dark:text-emerald-400">
@@ -740,7 +794,9 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
                       {it.productoNombre} ({it.marca})
                     </td>
                     <td className="py-2 text-right font-mono">
-                      {it.cantidad} {it.modalidad === 'KILO' ? 'kg' : 'qq'}
+                      {it.modalidad === 'QUINTAL' && isPresentation25Kg(it)
+                        ? `${formatQqNum(it.cantidad)} qq (${formatQqNum(quintalesToBags25(it.cantidad))} ${formatBagWord(quintalesToBags25(it.cantidad))})`
+                        : `${it.cantidad} ${it.modalidad === 'KILO' ? 'kg' : 'qq'}`}
                     </td>
                     <td className="py-2 text-right font-mono">{formatBs(it.precioUnitario)}</td>
                     <td className="py-2 text-right font-mono font-semibold">
@@ -774,7 +830,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleCreateCustomer}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">Registrar Nuevo Cliente</h3>
             <div>
@@ -841,7 +897,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleVoidSale}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-red-600">
               Anular Pedido {voidTarget.numero}

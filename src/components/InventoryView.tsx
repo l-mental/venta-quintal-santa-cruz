@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { InlineAlert } from './InlineAlert.tsx';
 import {
   Plus,
   Search,
@@ -10,6 +11,17 @@ import {
 } from 'lucide-react';
 import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import { exportToCsv, formatBs, formatDateTime, formatNumber } from '../lib/format.ts';
+import {
+  bags25ToQuintales,
+  formatBagConversionSummary,
+  formatBagWord,
+  formatClosedStockWithEquivalence,
+  formatQqNum,
+  getKgPerQuintal,
+  isPresentation25Kg,
+  isValidHalfQuintal,
+  quintalesToBags25,
+} from '../lib/units.ts';
 import type { Product } from '../types.ts';
 import type { ToastMessage } from '../lib/notifications.ts';
 
@@ -42,6 +54,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
   const [pPeso, setPPeso] = useState('50');
   const [pUnidad, setPUnidad] = useState('Quintal');
   const [pQuintales, setPQuintales] = useState('0');
+  const [pStockMode25, setPStockMode25] = useState<'BOLSAS' | 'QUINTALES'>('BOLSAS');
   const [pPrecioQ, setPPrecioQ] = useState('250');
   const [pPrecioK, setPPrecioK] = useState('6');
   const [pCostoQ, setPCostoQ] = useState('220');
@@ -100,6 +113,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
     setPPeso('50');
     setPUnidad('Quintal');
     setPQuintales('0');
+    setPStockMode25('BOLSAS');
     setPPrecioQ('250');
     setPPrecioK('6');
     setPCostoQ('220');
@@ -129,13 +143,25 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
     setError('');
     setBusy(true);
     try {
+      const is25 = Math.abs(Number(pPeso) - 25) < 0.001;
+      const computedInitialQq =
+        !editingProduct && is25 && pStockMode25 === 'BOLSAS'
+          ? bags25ToQuintales(Number(pQuintales))
+          : Number(pQuintales);
+
+      if (!editingProduct && is25 && computedInitialQq > 0 && !isValidHalfQuintal(computedInitialQq)) {
+        setError('Para productos de 25 kg, ingrese la cantidad en múltiplos de 0,5 qq (cada bolsa equivale a 0,5 qq).');
+        setBusy(false);
+        return;
+      }
+
       const payload = {
         nombre: pNombre,
         marca: pMarca,
         categoria: pCategoria,
         presentacionKg: Number(pPeso),
         unidadLabel: pUnidad,
-        quintalesCerrados: Number(pQuintales),
+        quintalesCerrados: computedInitialQq,
         precioQuintal: Number(pPrecioQ),
         precioKilo: Number(pPrecioK),
         costoPromedioQuintal: Number(pCostoQ),
@@ -190,12 +216,16 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
         userId: currentUser.id,
         businessId: business.id,
       });
-      const addedKg = Number(openQuintalCount) * openQuintalTarget.presentacionKg;
-      const msg = `Se abrieron ${openQuintalCount} quintal(es) de ${openQuintalTarget.nombre}. +${addedKg} kg disponibles para venta fraccionada.`;
+      const is25 = isPresentation25Kg(openQuintalTarget);
+      const countNum = Number(openQuintalCount);
+      const addedKg = countNum * getKgPerQuintal(openQuintalTarget);
+      const msg = is25
+        ? `Se abrieron ${formatBagConversionSummary(countNum, openQuintalTarget)} (= ${formatQqNum(countNum)} qq) de ${openQuintalTarget.nombre}. +${addedKg} kg disponibles para venta fraccionada.`
+        : `Se abrieron ${openQuintalCount} quintal(es) de ${openQuintalTarget.nombre}. +${addedKg} kg disponibles para venta fraccionada.`;
       setSuccess(msg);
       onToast?.({
         type: 'success',
-        title: 'Quintal abierto para venta por kilo',
+        title: is25 ? 'Bolsa(s) abierta(s) para venta por kilo' : 'Quintal abierto para venta por kilo',
         detail: `${openQuintalTarget.nombre} · +${addedKg} kg sueltos`,
       });
       setOpenQuintalTarget(null);
@@ -252,6 +282,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
         'Categoría',
         'Presentación (kg)',
         'Quintales Cerrados',
+        'Bolsas (25 kg)',
         'Kilos Sueltos',
         'Precio Quintal (Bs)',
         'Precio Kilo (Bs)',
@@ -263,6 +294,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
         p.categoria,
         p.presentacionKg,
         p.quintalesCerrados,
+        isPresentation25Kg(p) ? quintalesToBags25(p.quintalesCerrados) : '',
         p.kilosSueltos,
         p.precioQuintal,
         p.precioKilo,
@@ -322,18 +354,14 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-          {error}
-        </div>
+        <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300">
-          {success}
-        </div>
+        <InlineAlert variant="success" message={success} onDismiss={() => setSuccess('')} />
       )}
 
       {/* Tabs + Search Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start">
           <button
             type="button"
@@ -388,7 +416,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
       </div>
 
       {tab === 'STOCK' ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -423,18 +451,36 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                         {p.unidadLabel} {p.presentacionKg} kg
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">
-                        <span
-                          className={`font-bold ${
-                            isLow
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-slate-900 dark:text-slate-100'
-                          }`}
-                        >
-                          {formatNumber(p.quintalesCerrados, 2)} qq
-                        </span>
+                        {isPresentation25Kg(p) ? (
+                          <div>
+                            <div
+                              className={`font-bold ${
+                                isLow
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-slate-900 dark:text-slate-100'
+                              }`}
+                            >
+                              {formatQqNum(quintalesToBags25(p.quintalesCerrados))}{' '}
+                              {formatBagWord(quintalesToBags25(p.quintalesCerrados), p.unidadLabel)}
+                            </div>
+                            <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                              = {formatQqNum(p.quintalesCerrados)} qq
+                            </div>
+                          </div>
+                        ) : (
+                          <span
+                            className={`font-bold ${
+                              isLow
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {formatNumber(p.quintalesCerrados, 2)} qq
+                          </span>
+                        )}
                         {isLow && (
                           <div className="text-[10px] text-amber-600 dark:text-amber-400">
-                            Stock bajo (mín {p.stockMinimoQuintales})
+                            Stock bajo (mín {formatClosedStockWithEquivalence(p.stockMinimoQuintales, p)})
                           </div>
                         )}
                       </td>
@@ -469,13 +515,13 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                               type="button"
                               onClick={() => {
                                 setOpenQuintalTarget(p);
-                                setOpenQuintalCount('1');
+                                setOpenQuintalCount(isPresentation25Kg(p) ? '0.5' : '1');
                               }}
-                              disabled={p.quintalesCerrados < 1}
+                              disabled={p.quintalesCerrados < (isPresentation25Kg(p) ? 0.5 : 1)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-emerald-50 hover:text-[#15803D] dark:hover:bg-emerald-950/40 disabled:opacity-40 whitespace-nowrap"
                             >
                               <PackageOpen className="w-3.5 h-3.5" />
-                              <span>Abrir quintal</span>
+                              <span>{isPresentation25Kg(p) ? 'Abrir bolsa' : 'Abrir quintal'}</span>
                             </button>
                           )}
                           {canEdit && (
@@ -498,7 +544,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
           </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -531,7 +577,14 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                     <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
                       {m.deltaQuintales !== 0 && (
                         <div className={m.deltaQuintales > 0 ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-red-600 dark:text-red-400 font-semibold'}>
-                          {m.deltaQuintales > 0 ? `+${m.deltaQuintales}` : m.deltaQuintales} qq
+                          <div>{m.deltaQuintales > 0 ? `+${m.deltaQuintales}` : m.deltaQuintales} qq</div>
+                          {isPresentation25Kg(m) && (
+                            <div className="text-[10px] font-normal opacity-90">
+                              ({m.deltaQuintales > 0 ? '+' : ''}
+                              {formatQqNum(quintalesToBags25(m.deltaQuintales))}{' '}
+                              {formatBagWord(quintalesToBags25(m.deltaQuintales))})
+                            </div>
+                          )}
                         </div>
                       )}
                       {m.deltaKilos !== 0 && (
@@ -541,8 +594,16 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                       )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
-                      {formatNumber(m.saldoQuintales, 2)} qq
-                      {allowsKilo ? ` · ${formatNumber(m.saldoKilos, 2)} kg` : ''}
+                      <div>
+                        {formatNumber(m.saldoQuintales, 2)} qq
+                        {allowsKilo ? ` · ${formatNumber(m.saldoKilos, 2)} kg` : ''}
+                      </div>
+                      {isPresentation25Kg(m) && (
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                          {formatQqNum(quintalesToBags25(m.saldoQuintales))}{' '}
+                          {formatBagWord(quintalesToBags25(m.saldoQuintales))}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
@@ -563,34 +624,62 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleOpenQuintal}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
-              Abrir Quintal para Venta por Kilo
+              {isPresentation25Kg(openQuintalTarget)
+                ? 'Abrir Bolsa de 25 kg para Venta por Kilo'
+                : 'Abrir Quintal para Venta por Kilo'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Convierte quintales cerrados de <strong>{openQuintalTarget.nombre} ({openQuintalTarget.marca})</strong> en inventario disponible por kilo ({openQuintalTarget.presentacionKg} kg por quintal).
+              {isPresentation25Kg(openQuintalTarget) ? (
+                <>
+                  Convierte bolsas cerradas de <strong>{openQuintalTarget.nombre} ({openQuintalTarget.marca})</strong> en inventario por kilo.{' '}
+                  <strong>0,5 qq = 1 bolsa = 25 kg</strong> · <strong>1 qq = 2 bolsas = 50 kg</strong>.
+                </>
+              ) : (
+                <>
+                  Convierte quintales cerrados de <strong>{openQuintalTarget.nombre} ({openQuintalTarget.marca})</strong> en inventario disponible por kilo ({openQuintalTarget.presentacionKg} kg por quintal).
+                </>
+              )}
             </p>
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 text-xs space-y-1 font-mono tabular-nums">
-              <div>Stock actual cerrado: {openQuintalTarget.quintalesCerrados} qq</div>
+              <div>
+                Stock actual cerrado:{' '}
+                {formatClosedStockWithEquivalence(openQuintalTarget.quintalesCerrados, openQuintalTarget)}
+              </div>
               <div>Stock actual suelto: {openQuintalTarget.kilosSueltos} kg</div>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Cantidad de quintales a abrir
+                {isPresentation25Kg(openQuintalTarget)
+                  ? 'Cantidad de quintales a abrir (múltiplos de 0,5 qq)'
+                  : 'Cantidad de quintales a abrir'}
               </label>
               <input
                 type="number"
-                min={1}
-                max={Math.floor(openQuintalTarget.quintalesCerrados)}
+                min={isPresentation25Kg(openQuintalTarget) ? 0.5 : 1}
+                step={isPresentation25Kg(openQuintalTarget) ? 0.5 : 1}
+                max={
+                  isPresentation25Kg(openQuintalTarget)
+                    ? openQuintalTarget.quintalesCerrados
+                    : Math.floor(openQuintalTarget.quintalesCerrados)
+                }
                 value={openQuintalCount}
                 onChange={(e) => setOpenQuintalCount(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono"
                 required
               />
-              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1.5 font-medium">
-                Se sumarán +{Number(openQuintalCount || 0) * openQuintalTarget.presentacionKg} kg al stock suelto.
-              </p>
+              {isPresentation25Kg(openQuintalTarget) ? (
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1.5 font-medium">
+                  Equivale a {formatBagConversionSummary(Number(openQuintalCount || 0), openQuintalTarget)} · Se sumarán +
+                  {Math.round(Number(openQuintalCount || 0) * getKgPerQuintal(openQuintalTarget) * 100) / 100} kg al stock suelto.
+                </p>
+              ) : (
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1.5 font-medium">
+                  Se sumarán +{Number(openQuintalCount || 0) * openQuintalTarget.presentacionKg} kg al stock suelto.
+                </p>
+              )}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -617,7 +706,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleSaveProduct}
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="animate-modal-in w-full max-w-lg bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
               {editingProduct ? 'Editar Producto' : 'Registrar Nuevo Producto'}
@@ -661,22 +750,67 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                   type="number"
                   step="0.1"
                   value={pPeso}
-                  onChange={(e) => setPPeso(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPPeso(val);
+                    if (!editingProduct && Math.abs(Number(val) - 25) < 0.001) {
+                      setPUnidad('Bolsa');
+                    }
+                  }}
                   required
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
                 />
               </div>
+              {Math.abs(Number(pPeso) - 25) < 0.001 && (
+                <div className="sm:col-span-2 p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-[11px] text-emerald-800 dark:text-emerald-300">
+                  <strong>Conversión automática 25 kg activa:</strong> 1 bolsa de 25 kg = 0,5 qq · 2 bolsas = 1 qq.
+                  Las ventas permitirán cantidades en múltiplos de 0,5 qq descontando las bolsas exactas.
+                </div>
+              )}
               {!editingProduct && (
                 <div>
-                  <label className="block font-medium mb-1">Stock inicial (quintales)</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-medium">
+                      {Math.abs(Number(pPeso) - 25) < 0.001
+                        ? pStockMode25 === 'BOLSAS'
+                          ? 'Stock inicial (bolsas 25 kg)'
+                          : 'Stock inicial (quintales)'
+                        : 'Stock inicial (quintales)'}
+                    </label>
+                    {Math.abs(Number(pPeso) - 25) < 0.001 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const currentNum = Number(pQuintales || 0);
+                          if (pStockMode25 === 'BOLSAS') {
+                            setPStockMode25('QUINTALES');
+                            setPQuintales(String(bags25ToQuintales(currentNum)));
+                          } else {
+                            setPStockMode25('BOLSAS');
+                            setPQuintales(String(quintalesToBags25(currentNum)));
+                          }
+                        }}
+                        className="text-[10px] font-semibold text-[#15803D] dark:text-emerald-400 hover:underline"
+                      >
+                        Cambiar a {pStockMode25 === 'BOLSAS' ? 'quintales' : 'bolsas'}
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
-                    step="1"
+                    step={Math.abs(Number(pPeso) - 25) < 0.001 && pStockMode25 === 'QUINTALES' ? '0.5' : '1'}
                     min="0"
                     value={pQuintales}
                     onChange={(e) => setPQuintales(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
                   />
+                  {Math.abs(Number(pPeso) - 25) < 0.001 && Number(pQuintales || 0) > 0 && (
+                    <div className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1 font-mono">
+                      {pStockMode25 === 'BOLSAS'
+                        ? `= ${formatQqNum(bags25ToQuintales(Number(pQuintales)))} qq`
+                        : `= ${formatQqNum(quintalesToBags25(Number(pQuintales)))} bolsas de 25 kg`}
+                    </div>
+                  )}
                 </div>
               )}
               <div>
@@ -753,7 +887,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleAdjustSubmit}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
               Ajuste o Devolución de Inventario
@@ -768,7 +902,7 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nombre} ({p.marca}) · {p.quintalesCerrados} qq / {p.kilosSueltos} kg
+                      {p.nombre} ({p.marca}) · {formatClosedStockWithEquivalence(p.quintalesCerrados, p)} / {p.kilosSueltos} kg
                     </option>
                   ))}
                 </select>
@@ -797,6 +931,17 @@ export function InventoryView({ data, onRefresh, onToast }: InventoryViewProps) 
                     onChange={(e) => setAdjQ(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
                   />
+                  {(() => {
+                    const selectedProd = products.find((p) => p.id === adjProdId);
+                    if (selectedProd && isPresentation25Kg(selectedProd) && Number(adjQ || 0) > 0) {
+                      return (
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1 font-mono">
+                          = {formatBagConversionSummary(Number(adjQ), selectedProd)}
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
                 <div>
                   <label className="block font-medium mb-1">Kilos</label>

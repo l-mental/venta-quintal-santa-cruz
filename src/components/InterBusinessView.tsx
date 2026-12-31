@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { InlineAlert } from './InlineAlert.tsx';
 import {
   ArrowLeftRight,
   Plus,
@@ -13,6 +14,15 @@ import {
 } from 'lucide-react';
 import { apiRequest, type WorkspaceData } from '../lib/api.ts';
 import { formatBs, formatDateTime, formatNumber } from '../lib/format.ts';
+import {
+  formatBagConversionSummary,
+  formatBagWord,
+  formatClosedStockWithEquivalence,
+  formatQqNum,
+  isPresentation25Kg,
+  isValidHalfQuintal,
+  quintalesToBags25,
+} from '../lib/units.ts';
 import type {
   BusinessId,
   InterBusinessDebt,
@@ -488,20 +498,16 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-          {error}
-        </div>
+        <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
       {success && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-700 dark:text-emerald-300">
-          {success}
-        </div>
+        <InlineAlert variant="success" message={success} onDismiss={() => setSuccess('')} />
       )}
 
       {tab === 'PRESTAMOS' ? (
         <div className="space-y-5">
           {/* Function 1 Header + CTA */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80">
             <div className="space-y-0.5">
               <div className="text-xs font-bold uppercase tracking-wide text-[#15803D] dark:text-emerald-400">
                 Función 1 · Movimientos físicos de mercadería
@@ -582,7 +588,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
           </div>
 
           {visibleLoans.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-2">
+            <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-10 text-center space-y-2">
               <ArrowLeftRight className="w-8 h-8 text-slate-400 mx-auto" />
               <div className="font-display font-semibold text-sm">
                 Sin préstamos en esta vista
@@ -607,7 +613,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                 return (
                   <div
                     key={loan.id}
-                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4"
+                    className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-4"
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div className="space-y-1">
@@ -645,18 +651,26 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                       <div className="flex flex-wrap items-center gap-5">
                         <div className="text-right font-mono tabular-nums text-xs">
                           <div className="text-slate-500">Prestado</div>
-                          <div className="font-bold text-sm">{loan.cantidadPrestadaQuintales} qq</div>
+                          <div className="font-bold text-sm">
+                            {isPresentation25Kg(loan)
+                              ? formatClosedStockWithEquivalence(loan.cantidadPrestadaQuintales, loan)
+                              : `${loan.cantidadPrestadaQuintales} qq`}
+                          </div>
                         </div>
                         <div className="text-right font-mono tabular-nums text-xs">
                           <div className="text-slate-500">Devuelto</div>
                           <div className="font-bold text-sm text-emerald-600 dark:text-emerald-400">
-                            {loan.cantidadDevueltaQuintales} qq
+                            {isPresentation25Kg(loan)
+                              ? formatClosedStockWithEquivalence(loan.cantidadDevueltaQuintales, loan)
+                              : `${loan.cantidadDevueltaQuintales} qq`}
                           </div>
                         </div>
                         <div className="text-right font-mono tabular-nums text-xs">
                           <div className="text-slate-500">Pendiente</div>
                           <div className="font-bold text-base text-[#15803D] dark:text-emerald-400">
-                            {loan.cantidadPendienteQuintales} qq
+                            {isPresentation25Kg(loan)
+                              ? formatClosedStockWithEquivalence(loan.cantidadPendienteQuintales, loan)
+                              : `${loan.cantidadPendienteQuintales} qq`}
                           </div>
                         </div>
 
@@ -706,6 +720,9 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                             </span>
                             <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                               +{ret.cantidadQuintales} qq
+                              {isPresentation25Kg(loan)
+                                ? ` (${formatQqNum(quintalesToBags25(ret.cantidadQuintales))} ${formatBagWord(quintalesToBags25(ret.cantidadQuintales))})`
+                                : ''}
                             </span>
                           </div>
                         ))}
@@ -798,7 +815,9 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                                 {it.productoNombre} ({it.marca}) · {it.presentacionKg} kg
                               </td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">
-                                {it.cantidad} {it.modalidad === 'KILO' ? 'kg' : 'qq'}
+                                {it.modalidad === 'QUINTAL' && isPresentation25Kg(it)
+                                  ? `${formatQqNum(it.cantidad)} qq (${formatQqNum(quintalesToBags25(it.cantidad))} ${formatBagWord(quintalesToBags25(it.cantidad))})`
+                                  : `${it.cantidad} ${it.modalidad === 'KILO' ? 'kg' : 'qq'}`}
                               </td>
                               <td className="py-2 px-3 text-right font-mono tabular-nums">
                                 {formatBs(it.precioUnitario)}
@@ -853,7 +872,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
               {pendingOutgoing.map((debt) => (
                 <div
                   key={debt.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3"
+                  className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-4 space-y-3"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-0.5">
@@ -949,7 +968,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
 
           {/* SECTION C: Confirmed Debts & Reimbursements */}
           {visibleConfirmedDebts.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-2">
+            <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-10 text-center space-y-2">
               <Building2 className="w-8 h-8 text-slate-400 mx-auto" />
               <div className="font-display font-semibold text-sm">
                 Sin deudas o reembolsos confirmados en esta vista
@@ -966,7 +985,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                 return (
                   <div
                     key={debt.id}
-                    className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3 ${
+                    className={`bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-5 space-y-3 ${
                       isRejected ? 'opacity-60' : ''
                     }`}
                   >
@@ -1078,7 +1097,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleCreateLoan}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">Prestar Mercadería a Otro Negocio</h3>
             <p className="text-slate-500">
@@ -1107,7 +1126,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
               >
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.nombre} ({p.marca}) · Disponible: {p.quintalesCerrados} qq
+                    {p.nombre} ({p.marca}) · Disponible: {formatClosedStockWithEquivalence(p.quintalesCerrados, p)}
                   </option>
                 ))}
               </select>
@@ -1116,13 +1135,26 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
               <label className="block font-medium mb-1">Cantidad a prestar (quintales)</label>
               <input
                 type="number"
-                min="1"
-                step="1"
+                min={isPresentation25Kg(products.find((p) => p.id === loanProdId)) ? '0.5' : '1'}
+                step={isPresentation25Kg(products.find((p) => p.id === loanProdId)) ? '0.5' : '1'}
                 value={loanQty}
                 onChange={(e) => setLoanQty(e.target.value)}
                 required
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
               />
+              {(() => {
+                const selectedProd = products.find((p) => p.id === loanProdId);
+                if (selectedProd && isPresentation25Kg(selectedProd) && Number(loanQty || 0) > 0) {
+                  return (
+                    <p className="mt-1 text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
+                      {isValidHalfQuintal(Number(loanQty))
+                        ? `= ${formatBagConversionSummary(Number(loanQty), selectedProd)}`
+                        : 'Ingrese múltiplos de 0,5 qq (1 bolsa de 25 kg = 0,5 qq).'}
+                    </p>
+                  );
+                }
+                return null;
+              })()}
             </div>
             <div>
               <label className="block font-medium mb-1">Observación</label>
@@ -1159,31 +1191,49 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleReturnLoan}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">
               Devolución de Préstamo · {returnTarget.codigo}
             </h3>
             <p className="text-slate-500">
               Producto: <strong>{returnTarget.productoNombre} ({returnTarget.marca})</strong> · Pendiente por devolver:{' '}
-              <strong className="font-mono">{returnTarget.cantidadPendienteQuintales} qq</strong>
+              <strong className="font-mono">
+                {isPresentation25Kg(returnTarget)
+                  ? formatClosedStockWithEquivalence(returnTarget.cantidadPendienteQuintales, returnTarget)
+                  : `${returnTarget.cantidadPendienteQuintales} qq`}
+              </strong>
             </p>
             <div>
               <label className="block font-medium mb-1">Cantidad devuelta ahora (quintales)</label>
               <input
                 type="number"
-                min="1"
+                min={isPresentation25Kg(returnTarget) ? '0.5' : '1'}
                 max={returnTarget.cantidadPendienteQuintales}
-                step="1"
+                step={isPresentation25Kg(returnTarget) ? '0.5' : '1'}
                 value={returnQty}
                 onChange={(e) => setReturnQty(e.target.value)}
                 required
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
               />
+              {isPresentation25Kg(returnTarget) && Number(returnQty || 0) > 0 && (
+                <p className="mt-1 text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
+                  {isValidHalfQuintal(Number(returnQty))
+                    ? `= ${formatBagConversionSummary(Number(returnQty), returnTarget)}`
+                    : 'Ingrese múltiplos de 0,5 qq.'}
+                </p>
+              )}
               {Number(returnQty || 0) > 0 && Number(returnQty) < returnTarget.cantidadPendienteQuintales && (
                 <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
                   Devolución parcial: quedarán pendientes{' '}
-                  <strong>{returnTarget.cantidadPendienteQuintales - Number(returnQty)} qq</strong>.
+                  <strong>
+                    {isPresentation25Kg(returnTarget)
+                      ? formatClosedStockWithEquivalence(
+                          Math.round((returnTarget.cantidadPendienteQuintales - Number(returnQty)) * 100) / 100,
+                          returnTarget
+                        )
+                      : `${Math.round((returnTarget.cantidadPendienteQuintales - Number(returnQty)) * 100) / 100} qq`}
+                  </strong>.
                 </p>
               )}
             </div>
@@ -1222,7 +1272,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleCreateInterSale}
-            className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto"
+            className="animate-modal-in w-full max-w-2xl bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1296,7 +1346,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                       >
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.nombre} ({p.marca}) · {p.quintalesCerrados} qq
+                            {p.nombre} ({p.marca}) · {formatClosedStockWithEquivalence(p.quintalesCerrados, p)}
                           </option>
                         ))}
                       </select>
@@ -1320,13 +1370,20 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
                       <label className="block text-[11px] text-slate-500 mb-1">Cantidad</label>
                       <input
                         type="number"
-                        min="1"
-                        step="1"
+                        min={line.modalidad === 'KILO' || isPresentation25Kg(prod) ? '0.5' : '1'}
+                        step={line.modalidad === 'KILO' || isPresentation25Kg(prod) ? '0.5' : '1'}
                         value={line.cantidad}
                         onChange={(e) => updateSaleLine(idx, { cantidad: Number(e.target.value) })}
                         required
                         className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
                       />
+                      {prod && line.modalidad === 'QUINTAL' && isPresentation25Kg(prod) && Number(line.cantidad || 0) > 0 && (
+                        <div className="text-[10px] mt-0.5 font-mono text-emerald-700 dark:text-emerald-400">
+                          {isValidHalfQuintal(line.cantidad)
+                            ? `= ${formatBagConversionSummary(line.cantidad, prod)}`
+                            : 'Múltiplos de 0,5'}
+                        </div>
+                      )}
                     </div>
                     <div className="col-span-4 sm:col-span-2">
                       <label className="block text-[11px] text-slate-500 mb-1">Precio (Bs)</label>
@@ -1449,7 +1506,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handleRejectDebt}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg text-red-700 dark:text-red-400">
               Rechazar / Cancelar Operación · {rejectTarget.referenciaDocumento}
@@ -1494,7 +1551,7 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60">
           <form
             onSubmit={handlePayInterDebt}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs"
+            className="animate-modal-in w-full max-w-md bg-white dark:bg-[#111a15] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs shadow-2xl"
           >
             <h3 className="font-display font-bold text-lg">
               Pago / Reembolso · {debtTarget.referenciaDocumento}

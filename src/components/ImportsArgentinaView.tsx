@@ -362,7 +362,7 @@ export function ImportsArgentinaView({
         onSubmit={handleSave}
         className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
       >
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+        <div className="lg:col-span-7 bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
             <label className="block font-medium mb-1">Proveedor en Argentina</label>
             <input
@@ -552,7 +552,7 @@ export function ImportsArgentinaView({
         </div>
 
         {/* Summary Card with 3-Currency Comparison */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4 text-xs">
+        <div className="lg:col-span-5 bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl p-6 space-y-4 text-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-display font-bold text-base">
               <Calculator className="w-4 h-4 text-[#15803D]" />
@@ -646,7 +646,7 @@ export function ImportsArgentinaView({
       </form>
 
       {/* History Table with Dynamic Currency & Rate Toggle */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div className="bg-white dark:bg-[#111a15] border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="font-display font-bold text-base">
             Historial de Costeos de Importación ({importSimulations.length})
