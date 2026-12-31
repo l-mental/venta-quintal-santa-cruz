@@ -342,7 +342,7 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
               >
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.nombre} {s.tipo === 'INTER_NEGOCIO' ? '(Negocio Hermano)' : ''}
+                    {s.nombre} {s.tipo === 'INTER_NEGOCIO' ? '(Entre negocios)' : ''}
                   </option>
                 ))}
               </select>
@@ -370,10 +370,10 @@ export function PurchasesView({ data, onRefresh, onToast }: PurchasesViewProps) 
                 onChange={(e) => setPagadoPorOtroId(e.target.value as BusinessId | '')}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
               >
-                <option value="">No — Paga {business.nombreCorto}</option>
+                <option value="">No — Paga {business.nombre}</option>
                 {otherBusinesses.map((b) => (
                   <option key={b.id} value={b.id}>
-                    Pagó {b.nombre} ({b.nombreCorto})
+                    Pagó {b.nombre} ({b.titular})
                   </option>
                 ))}
               </select>

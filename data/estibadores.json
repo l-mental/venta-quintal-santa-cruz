@@ -124,7 +124,7 @@
       "id": "cat_3",
       "nombre": "Arroz Grano de Oro 46 kg",
       "categoria": "MERCADERIA",
-      "origen": "Carlita",
+      "origen": "Distribuidora Daniel",
       "unidadSugerida": "qq",
       "precioReferencia": 0,
       "creadoEn": "2026-12-31T13:05:20.395Z"
@@ -133,7 +133,7 @@
       "id": "cat_4",
       "nombre": "Aceite Fino 1 L (caja x12)",
       "categoria": "MERCADERIA",
-      "origen": "Carlita",
+      "origen": "Distribuidora Daniel",
       "unidadSugerida": "cajas",
       "precioReferencia": 0,
       "creadoEn": "2026-12-31T13:05:20.395Z"
@@ -169,7 +169,7 @@
       "id": "cat_8",
       "nombre": "Energizante Volt 500 ml",
       "categoria": "CONSUMO_PERSONAL",
-      "origen": "Carlita",
+      "origen": "Distribuidora Daniel",
       "unidadSugerida": "unidad",
       "precioReferencia": 10,
       "creadoEn": "2026-12-31T13:05:20.395Z"
@@ -263,12 +263,12 @@
       "hora": "10:30",
       "tipoTrabajo": "DESCARGA_TIENDA",
       "cuentaTipo": "TIENDA",
-      "cuentaNombre": "Carlita",
+      "cuentaNombre": "Distribuidora Daniel",
       "unidadTipo": "QUINTAL",
       "cantidad": 80,
       "tarifaUnitaria": 1.2,
       "totalBs": 96,
-      "responsable": "Carlita",
+      "responsable": "Distribuidora Daniel",
       "productos": [
         {
           "catalogItemId": "cat_3",

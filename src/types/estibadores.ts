@@ -1,4 +1,4 @@
-export type EstibadorStoreId = 'A&K' | 'Carlita' | 'DISTRIBUIDORA IAN';
+export type EstibadorStoreId = 'A&K' | 'Distribuidora Daniel' | 'DISTRIBUIDORA IAN';
 
 export type EstibadorAccountType = 'TIENDA' | 'EXTERNO';
 
@@ -18,7 +18,7 @@ export type EstibadorPaymentMethod = 'EFECTIVO' | 'TRANSFERENCIA_QR' | 'DEPOSITO
 
 export const ESTIBADOR_STORES: EstibadorStoreId[] = [
   'A&K',
-  'Carlita',
+  'Distribuidora Daniel',
   'DISTRIBUIDORA IAN',
 ];
 
@@ -79,7 +79,7 @@ export interface EstibadorJob {
   hora: string; // HH:MM
   tipoTrabajo: EstibadorJobType;
   cuentaTipo: EstibadorAccountType;
-  cuentaNombre: string; // 'A&K' | 'Carlita' | 'DISTRIBUIDORA IAN' | nombre cliente externo
+  cuentaNombre: string; // 'A&K' | 'Distribuidora Daniel' | 'DISTRIBUIDORA IAN' | nombre cliente externo
   unidadTipo: EstibadorUnitType;
   cantidad: number;
   tarifaUnitaria: number;

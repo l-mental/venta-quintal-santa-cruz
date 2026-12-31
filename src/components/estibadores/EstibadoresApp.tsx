@@ -15,6 +15,7 @@ import {
 import type { EstibadoresWorkspace } from '../../types/estibadores.ts';
 import { estibadoresRequest } from '../../lib/estibadoresApi.ts';
 import { InlineAlert } from '../InlineAlert.tsx';
+import { SwalAlertHost } from '../SwalAlert.tsx';
 import { ResumenTab } from './ResumenTab.tsx';
 import { TrabajosTab } from './TrabajosTab.tsx';
 import { AsistenciaTab } from './AsistenciaTab.tsx';
@@ -405,6 +406,7 @@ export default function EstibadoresApp() {
           </div>
         )}
       </main>
+      <SwalAlertHost />
     </div>
   );
 }

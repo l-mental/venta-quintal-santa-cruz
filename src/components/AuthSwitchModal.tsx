@@ -148,7 +148,7 @@ export function AuthSwitchModal({
                             {biz.nombre}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {biz.titular} · {biz.configuracion.permitirVentaPorKilo ? 'Quintal + Kilo' : 'Solo Quintal'}
+                            {biz.titular}{biz.ci ? ` · CI ${biz.ci}` : ''} · {biz.configuracion.permitirVentaPorKilo ? 'Quintal + Kilo' : 'Solo Quintal'}
                           </div>
                         </div>
                       </div>

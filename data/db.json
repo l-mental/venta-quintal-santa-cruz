@@ -3,44 +3,47 @@
     {
       "id": "neg_mama",
       "nombre": "DISTRIBUIDORA IAN",
-      "nombreCorto": "Negocio Mamá",
+      "nombreCorto": "DISTRIBUIDORA IAN",
       "titular": "Daniela Oblitas Vega",
       "ciudad": "Santa Cruz, Bolivia",
       "telefono": "710-44210",
-      "nit": "3481920014",
+      "nit": "6288401",
       "configuracion": {
         "permitirVentaPorKilo": true,
         "autoAbrirQuintalEnVenta": true,
         "moneda": "Bs"
-      }
+      },
+      "ci": "6288401"
     },
     {
       "id": "neg_hermano",
-      "nombre": "Distribuidora Carlos",
-      "nombreCorto": "Negocio Hermano",
-      "titular": "Carlos Morales",
+      "nombre": "Distribuidora Daniel",
+      "nombreCorto": "Distribuidora Daniel",
+      "titular": "Daniel Airton Porcel Oblitas",
       "ciudad": "Santa Cruz, Bolivia",
       "telefono": "721-88340",
-      "nit": "4910283019",
+      "nit": "13428244",
       "configuracion": {
         "permitirVentaPorKilo": false,
         "autoAbrirQuintalEnVenta": false,
         "moneda": "Bs"
-      }
+      },
+      "ci": "13428244"
     },
     {
       "id": "neg_propio",
       "nombre": "A&K",
-      "nombreCorto": "Mi Negocio",
-      "titular": "Luis Morales",
+      "nombreCorto": "A&K",
+      "titular": "Kenssy Paula Porcel Oblitas",
       "ciudad": "Santa Cruz, Bolivia",
       "telefono": "765-19044",
-      "nit": "5120394012",
+      "nit": "13703174",
       "configuracion": {
         "permitirVentaPorKilo": true,
         "autoAbrirQuintalEnVenta": true,
         "moneda": "Bs"
-      }
+      },
+      "ci": "13703174"
     }
   ],
   "users": [
@@ -70,7 +73,8 @@
         "usuarios_gestionar",
         "configuracion_respaldos",
         "importaciones_ver"
-      ]
+      ],
+      "ci": "6288401"
     },
     {
       "id": "u_mama_vend",
@@ -93,9 +97,9 @@
     {
       "id": "u_herm_admin",
       "negocioId": "neg_hermano",
-      "nombre": "Carlos Morales",
+      "nombre": "Daniel Airton Porcel Oblitas",
       "cargo": "Propietario · Gerente",
-      "email": "carlos@distribuidoracarlos.bo",
+      "email": "daniel@distribuidoradaniel.bo",
       "pin": "2345",
       "rol": "ADMINISTRADOR",
       "activo": true,
@@ -116,7 +120,8 @@
         "usuarios_gestionar",
         "configuracion_respaldos",
         "importaciones_ver"
-      ]
+      ],
+      "ci": "13428244"
     },
     {
       "id": "u_herm_alm",
@@ -140,9 +145,9 @@
     {
       "id": "u_prop_admin",
       "negocioId": "neg_propio",
-      "nombre": "Luis Morales",
+      "nombre": "Kenssy Paula Porcel Oblitas",
       "cargo": "Propietario · Administrador",
-      "email": "luis@ayk.bo",
+      "email": "kenssy@ayk.bo",
       "pin": "3456",
       "rol": "ADMINISTRADOR",
       "activo": true,
@@ -163,7 +168,8 @@
         "usuarios_gestionar",
         "configuracion_respaldos",
         "importaciones_ver"
-      ]
+      ],
+      "ci": "13703174"
     },
     {
       "id": "u_prop_vend",
@@ -194,7 +200,7 @@
       "categoria": "Harinas",
       "presentacionKg": 50,
       "unidadLabel": "Quintal",
-      "quintalesCerrados": 48,
+      "quintalesCerrados": 47,
       "kilosSueltos": 18,
       "permiteFraccionado": true,
       "precioQuintal": 265,
@@ -625,6 +631,44 @@
   ],
   "sales": [
     {
+      "id": "sal_mybkxwzx_71z9k",
+      "numero": "PED-M-0005",
+      "negocioId": "neg_mama",
+      "fecha": "2026-12-31T13:08:32.205Z",
+      "clienteId": "cli_m_1",
+      "clienteNombre": "Panadería San José",
+      "items": [
+        {
+          "productoId": "prod_m_1",
+          "productoNombre": "Harina 000",
+          "marca": "Cañuelas",
+          "presentacionKg": 50,
+          "modalidad": "QUINTAL",
+          "cantidad": 1,
+          "precioUnitario": 265,
+          "costoUnitarioEstimado": 235,
+          "subtotal": 265
+        }
+      ],
+      "total": 265,
+      "costoTotalEstimado": 235,
+      "tipoPago": "CONTADO",
+      "montoPagado": 265,
+      "saldoPendiente": 0,
+      "pagos": [
+        {
+          "id": "pag_mybkxwzx_4opu7",
+          "fecha": "2026-12-31T13:08:32.205Z",
+          "monto": 265,
+          "metodoPago": "EFECTIVO",
+          "nota": "Pago completo al contado",
+          "usuarioNombre": "Daniela Oblitas Vega"
+        }
+      ],
+      "estado": "PAGADO",
+      "usuarioNombre": "Daniela Oblitas Vega"
+    },
+    {
       "id": "sal_m_1",
       "numero": "PED-M-0001",
       "negocioId": "neg_mama",
@@ -913,9 +957,9 @@
       "codigo": "PREST-001",
       "fecha": "2026-12-28T08:15:00.000Z",
       "negocioOrigenId": "neg_propio",
-      "negocioOrigenNombre": "A&K (Mi Negocio)",
+      "negocioOrigenNombre": "A&K (Kenssy Paula Porcel Oblitas)",
       "negocioDestinoId": "neg_hermano",
-      "negocioDestinoNombre": "Distribuidora Carlos (Hermano)",
+      "negocioDestinoNombre": "Distribuidora Daniel (Daniel Airton Porcel Oblitas)",
       "productoOrigenId": "prod_p_1",
       "productoNombre": "Harina 000",
       "marca": "Cañuelas",
@@ -980,7 +1024,7 @@
       "referenciaDocumento": "COM-P-0001",
       "compraDestinoId": "pur_p_1",
       "confirmacionEstado": "CONFIRMADA",
-      "confirmadoPor": "Luis Morales",
+      "confirmadoPor": "Kenssy Paula Porcel Oblitas",
       "fechaConfirmacion": "2026-12-27T11:15:00.000Z",
       "montoTotal": 4400,
       "montoPagado": 2000,
@@ -999,6 +1043,23 @@
     }
   ],
   "movements": [
+    {
+      "id": "mov_mybkxwzx_9x4ga",
+      "negocioId": "neg_mama",
+      "fecha": "2026-12-31T13:08:32.205Z",
+      "productoId": "prod_m_1",
+      "productoNombre": "Harina 000",
+      "marca": "Cañuelas",
+      "presentacionKg": 50,
+      "tipo": "VENTA_QUINTAL",
+      "deltaQuintales": -1,
+      "deltaKilos": 0,
+      "saldoQuintales": 47,
+      "saldoKilos": 18,
+      "referencia": "PED-M-0005",
+      "motivo": "Pedido PED-M-0005 · Panadería San José",
+      "usuarioNombre": "Daniela Oblitas Vega"
+    },
     {
       "id": "mov_1",
       "negocioId": "neg_mama",
@@ -1081,8 +1142,8 @@
       "saldoQuintales": 26,
       "saldoKilos": 25,
       "referencia": "PREST-001",
-      "motivo": "Préstamo entregado a Distribuidora Carlos (Hermano)",
-      "usuarioNombre": "Luis Morales"
+      "motivo": "Préstamo entregado a Distribuidora Daniel (Daniel Airton Porcel Oblitas)",
+      "usuarioNombre": "Kenssy Paula Porcel Oblitas"
     },
     {
       "id": "mov_5",
@@ -1098,11 +1159,23 @@
       "saldoQuintales": 32,
       "saldoKilos": 25,
       "referencia": "PREST-001",
-      "motivo": "Devolución parcial de Distribuidora Carlos (6 de 10 qq)",
-      "usuarioNombre": "Luis Morales"
+      "motivo": "Devolución parcial de Distribuidora Daniel (6 de 10 qq)",
+      "usuarioNombre": "Kenssy Paula Porcel Oblitas"
     }
   ],
   "cashMovements": [
+    {
+      "id": "cash_mybkxwzx_ihv5h",
+      "negocioId": "neg_mama",
+      "fecha": "2026-12-31T13:08:32.205Z",
+      "tipo": "INGRESO",
+      "categoria": "VENTA_CONTADO",
+      "concepto": "Pedido PED-M-0005 · Panadería San José",
+      "monto": 265,
+      "metodoPago": "EFECTIVO",
+      "referencia": "PED-M-0005",
+      "usuarioNombre": "Daniela Oblitas Vega"
+    },
     {
       "id": "cash_1",
       "negocioId": "neg_mama",
@@ -1161,7 +1234,7 @@
       "monto": 3120,
       "metodoPago": "DEPOSITO",
       "referencia": "PED-H-0001",
-      "usuarioNombre": "Carlos Morales"
+      "usuarioNombre": "Daniel Airton Porcel Oblitas"
     },
     {
       "id": "cash_6",
@@ -1173,7 +1246,7 @@
       "monto": 2000,
       "metodoPago": "TRANSFERENCIA_QR",
       "referencia": "COM-P-0001",
-      "usuarioNombre": "Luis Morales"
+      "usuarioNombre": "Kenssy Paula Porcel Oblitas"
     },
     {
       "id": "cash_7",
@@ -1185,7 +1258,7 @@
       "monto": 1000,
       "metodoPago": "EFECTIVO",
       "referencia": "PED-P-0001",
-      "usuarioNombre": "Luis Morales"
+      "usuarioNombre": "Kenssy Paula Porcel Oblitas"
     },
     {
       "id": "cash_8",
@@ -1202,20 +1275,30 @@
   ],
   "auditLogs": [
     {
+      "id": "aud_mybkxwzx_1wdti",
+      "negocioId": "neg_mama",
+      "fecha": "2026-12-31T13:08:32.205Z",
+      "usuarioNombre": "Daniela Oblitas Vega",
+      "accion": "VENTA_REGISTRADA",
+      "entidad": "Pedido",
+      "documentoRef": "PED-M-0005",
+      "detalle": "Cliente: Panadería San José · Total: Bs 265"
+    },
+    {
       "id": "aud_1",
       "negocioId": "neg_propio",
       "fecha": "2026-12-28T08:15:00.000Z",
-      "usuarioNombre": "Luis Morales",
+      "usuarioNombre": "Kenssy Paula Porcel Oblitas",
       "accion": "PRESTAMO_CREADO",
       "entidad": "Préstamo Inter-Negocio",
       "documentoRef": "PREST-001",
-      "detalle": "Prestó 10 qq de Harina 000 Cañuelas a Distribuidora Carlos"
+      "detalle": "Prestó 10 qq de Harina 000 Cañuelas a Distribuidora Daniel"
     },
     {
       "id": "aud_2",
       "negocioId": "neg_propio",
       "fecha": "2026-12-30T17:15:00.000Z",
-      "usuarioNombre": "Carlos Morales",
+      "usuarioNombre": "Daniel Airton Porcel Oblitas",
       "accion": "DEVOLUCION_PARCIAL",
       "entidad": "Préstamo Inter-Negocio",
       "documentoRef": "PREST-001",

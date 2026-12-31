@@ -5,6 +5,7 @@ import type { BusinessId, ExchangeRates, UserAccount } from './types.ts';
 import { Sidebar, type NavSection } from './components/Sidebar.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
 import { ToastContainer } from './components/NotificationCenter.tsx';
+import { SwalAlertHost } from './components/SwalAlert.tsx';
 import { AuthSwitchModal } from './components/AuthSwitchModal.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { InventoryView } from './components/InventoryView.tsx';
@@ -333,6 +334,7 @@ export default function App() {
         toasts={toasts}
         onRemove={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
+      <SwalAlertHost />
     </div>
   );
 }

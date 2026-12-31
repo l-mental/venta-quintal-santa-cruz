@@ -53,42 +53,106 @@ let mutationCounter = 0;
 function migrateDbIfNeeded(db: DatabaseState): DatabaseState {
   let changed = false;
   const mamaBiz = db.businesses.find((b) => b.id === 'neg_mama');
-  if (mamaBiz && (mamaBiz.nombre === 'Almacén Doña Elena' || mamaBiz.titular === 'Elena Morales')) {
-    mamaBiz.nombre = 'DISTRIBUIDORA IAN';
-    mamaBiz.titular = 'Daniela Oblitas Vega';
-    changed = true;
+  if (mamaBiz) {
+    if (mamaBiz.nombre !== 'DISTRIBUIDORA IAN' || mamaBiz.nombreCorto !== 'DISTRIBUIDORA IAN' || mamaBiz.titular !== 'Daniela Oblitas Vega' || mamaBiz.ci !== '6288401') {
+      mamaBiz.nombre = 'DISTRIBUIDORA IAN';
+      mamaBiz.nombreCorto = 'DISTRIBUIDORA IAN';
+      mamaBiz.titular = 'Daniela Oblitas Vega';
+      mamaBiz.ci = '6288401';
+      mamaBiz.nit = '6288401';
+      changed = true;
+    }
+  }
+  const hermanoBiz = db.businesses.find((b) => b.id === 'neg_hermano');
+  if (hermanoBiz) {
+    if (hermanoBiz.nombre !== 'Distribuidora Daniel' || hermanoBiz.nombreCorto !== 'Distribuidora Daniel' || hermanoBiz.titular !== 'Daniel Airton Porcel Oblitas' || hermanoBiz.ci !== '13428244') {
+      hermanoBiz.nombre = 'Distribuidora Daniel';
+      hermanoBiz.nombreCorto = 'Distribuidora Daniel';
+      hermanoBiz.titular = 'Daniel Airton Porcel Oblitas';
+      hermanoBiz.ci = '13428244';
+      hermanoBiz.nit = '13428244';
+      changed = true;
+    }
   }
   const propioBiz = db.businesses.find((b) => b.id === 'neg_propio');
-  if (propioBiz && propioBiz.nombre === 'Comercial Central') {
-    propioBiz.nombre = 'A&K';
-    changed = true;
+  if (propioBiz) {
+    if (propioBiz.nombre !== 'A&K' || propioBiz.nombreCorto !== 'A&K' || propioBiz.titular !== 'Kenssy Paula Porcel Oblitas' || propioBiz.ci !== '13703174') {
+      propioBiz.nombre = 'A&K';
+      propioBiz.nombreCorto = 'A&K';
+      propioBiz.titular = 'Kenssy Paula Porcel Oblitas';
+      propioBiz.ci = '13703174';
+      propioBiz.nit = '13703174';
+      changed = true;
+    }
   }
   const mamaAdmin = db.users.find((u) => u.id === 'u_mama_admin');
-  if (mamaAdmin && mamaAdmin.nombre === 'Elena Morales') {
+  if (mamaAdmin && (mamaAdmin.nombre !== 'Daniela Oblitas Vega' || mamaAdmin.ci !== '6288401')) {
     mamaAdmin.nombre = 'Daniela Oblitas Vega';
     mamaAdmin.email = 'daniela@distribuidoraian.bo';
+    mamaAdmin.ci = '6288401';
     changed = true;
   }
+  const hermAdmin = db.users.find((u) => u.id === 'u_herm_admin');
+  if (hermAdmin && (hermAdmin.nombre !== 'Daniel Airton Porcel Oblitas' || hermAdmin.ci !== '13428244')) {
+    hermAdmin.nombre = 'Daniel Airton Porcel Oblitas';
+    hermAdmin.email = 'daniel@distribuidoradaniel.bo';
+    hermAdmin.ci = '13428244';
+    changed = true;
+  }
+  const propAdmin = db.users.find((u) => u.id === 'u_prop_admin');
+  if (propAdmin && (propAdmin.nombre !== 'Kenssy Paula Porcel Oblitas' || propAdmin.ci !== '13703174')) {
+    propAdmin.nombre = 'Kenssy Paula Porcel Oblitas';
+    propAdmin.email = 'kenssy@ayk.bo';
+    propAdmin.ci = '13703174';
+    changed = true;
+  }
+  const replaceOwnerText = (text: string) =>
+    text
+      .replaceAll('Almacén Doña Elena', 'DISTRIBUIDORA IAN')
+      .replaceAll('Elena Morales', 'Daniela Oblitas Vega')
+      .replaceAll('Distribuidora Carlos', 'Distribuidora Daniel')
+      .replaceAll('Carlos Morales', 'Daniel Airton Porcel Oblitas')
+      .replaceAll('Comercial Central', 'A&K')
+      .replaceAll('Luis Morales', 'Kenssy Paula Porcel Oblitas')
+      .replaceAll('(Negocio Mamá)', '(Daniela Oblitas Vega)')
+      .replaceAll('(Negocio Hermano)', '(Daniel Airton Porcel Oblitas)')
+      .replaceAll('(Hermano)', '(Daniel Airton Porcel Oblitas)')
+      .replaceAll('(Mi Negocio)', '(Kenssy Paula Porcel Oblitas)')
+      .replaceAll('Negocio Mamá', 'DISTRIBUIDORA IAN')
+      .replaceAll('Negocio Hermano', 'Distribuidora Daniel')
+      .replaceAll('Mi Negocio', 'A&K');
+
   for (const sup of db.suppliers) {
-    if (sup.negocioVinculadoId === 'neg_mama' && sup.nombre.includes('Almacén Doña Elena')) {
-      sup.nombre = 'DISTRIBUIDORA IAN (Daniela Oblitas Vega)';
+    const next = replaceOwnerText(sup.nombre);
+    if (next !== sup.nombre) {
+      sup.nombre = next;
       changed = true;
     }
   }
   for (const pur of db.purchases) {
-    if (pur.proveedorNombre.includes('Almacén Doña Elena')) {
-      pur.proveedorNombre = 'DISTRIBUIDORA IAN (Daniela Oblitas Vega)';
+    const next = replaceOwnerText(pur.proveedorNombre);
+    if (next !== pur.proveedorNombre) {
+      pur.proveedorNombre = next;
       changed = true;
     }
   }
   for (const d of db.interDebts) {
-    if (d.acreedorNegocioId === 'neg_mama' && d.acreedorNombre === 'Almacén Doña Elena') {
-      d.acreedorNombre = 'DISTRIBUIDORA IAN';
+    const nextA = replaceOwnerText(d.acreedorNombre);
+    const nextD = replaceOwnerText(d.deudorNombre);
+    if (nextA !== d.acreedorNombre) {
+      d.acreedorNombre = nextA;
       changed = true;
     }
-    if (d.deudorNegocioId === 'neg_propio' && d.deudorNombre === 'Comercial Central') {
-      d.deudorNombre = 'A&K';
+    if (nextD !== d.deudorNombre) {
+      d.deudorNombre = nextD;
       changed = true;
+    }
+    if (d.confirmadoPor) {
+      const nextC = replaceOwnerText(d.confirmadoPor);
+      if (nextC !== d.confirmadoPor) {
+        d.confirmadoPor = nextC;
+        changed = true;
+      }
     }
     if (!d.confirmacionEstado) {
       d.confirmacionEstado = d.estado === 'ANULADO' ? 'RECHAZADA' : 'CONFIRMADA';
@@ -96,8 +160,41 @@ function migrateDbIfNeeded(db: DatabaseState): DatabaseState {
     }
   }
   for (const l of db.loans) {
-    if (l.negocioOrigenId === 'neg_propio' && l.negocioOrigenNombre.includes('Comercial Central')) {
-      l.negocioOrigenNombre = 'A&K (Mi Negocio)';
+    const nextO = replaceOwnerText(l.negocioOrigenNombre);
+    const nextD = replaceOwnerText(l.negocioDestinoNombre);
+    if (nextO !== l.negocioOrigenNombre) {
+      l.negocioOrigenNombre = nextO;
+      changed = true;
+    }
+    if (nextD !== l.negocioDestinoNombre) {
+      l.negocioDestinoNombre = nextD;
+      changed = true;
+    }
+  }
+  for (const m of db.movements) {
+    const nextMotivo = replaceOwnerText(m.motivo);
+    const nextUser = replaceOwnerText(m.usuarioNombre);
+    if (nextMotivo !== m.motivo || nextUser !== m.usuarioNombre) {
+      m.motivo = nextMotivo;
+      m.usuarioNombre = nextUser;
+      changed = true;
+    }
+  }
+  for (const cm of db.cashMovements) {
+    const nextUser = replaceOwnerText(cm.usuarioNombre);
+    const nextConcept = replaceOwnerText(cm.concepto);
+    if (nextUser !== cm.usuarioNombre || nextConcept !== cm.concepto) {
+      cm.usuarioNombre = nextUser;
+      cm.concepto = nextConcept;
+      changed = true;
+    }
+  }
+  for (const a of db.auditLogs) {
+    const nextUser = replaceOwnerText(a.usuarioNombre);
+    const nextDet = replaceOwnerText(a.detalle);
+    if (nextUser !== a.usuarioNombre || nextDet !== a.detalle) {
+      a.usuarioNombre = nextUser;
+      a.detalle = nextDet;
       changed = true;
     }
   }
@@ -334,6 +431,7 @@ export function createApiApp(): express.Express {
           negocioId: u.negocioId,
           nombre: u.nombre,
           cargo: u.cargo,
+          ci: u.ci,
           rol: u.rol,
           pinHint: u.pin,
         })),
@@ -373,6 +471,7 @@ export function createApiApp(): express.Express {
         nombre: b.nombre,
         nombreCorto: b.nombreCorto,
         titular: b.titular,
+        ci: b.ci,
         ciudad: b.ciudad,
         configuracion: b.configuracion,
       })),
@@ -1210,7 +1309,7 @@ export function createApiApp(): express.Express {
     let customerId = 'ocasional';
     if (targetBiz) {
       customerId = `biz_${targetBiz.id}`;
-      customerNombre = `${targetBiz.nombre} (${targetBiz.nombreCorto})`;
+      customerNombre = `${targetBiz.nombre} (${targetBiz.titular})`;
     } else if (body.clienteId && body.clienteId !== 'ocasional') {
       const c = db.customers.find((cli) => cli.id === body.clienteId && cli.negocioId === businessId);
       if (!c) return res.status(404).json({ error: 'Cliente no encontrado.' });
@@ -1572,7 +1671,7 @@ export function createApiApp(): express.Express {
       prefix,
       db.sales.filter((s) => s.negocioId === businessId).map((s) => s.numero)
     );
-    const customerNombre = `${targetBiz.nombre} (${targetBiz.nombreCorto})`;
+    const customerNombre = `${targetBiz.nombre} (${targetBiz.titular})`;
 
     for (const item of builtItems) {
       const prod = db.products.find((p) => p.id === item.productoId)!;
@@ -2022,9 +2121,9 @@ export function createApiApp(): express.Express {
       codigo,
       fecha: nowIso,
       negocioOrigenId: originBiz.id,
-      negocioOrigenNombre: `${originBiz.nombre} (${originBiz.nombreCorto})`,
+      negocioOrigenNombre: `${originBiz.nombre} (${originBiz.titular})`,
       negocioDestinoId: destBiz.id,
-      negocioDestinoNombre: `${destBiz.nombre} (${destBiz.nombreCorto})`,
+      negocioDestinoNombre: `${destBiz.nombre} (${destBiz.titular})`,
       productoOrigenId: originProd.id,
       productoNombre: originProd.nombre,
       marca: originProd.marca,

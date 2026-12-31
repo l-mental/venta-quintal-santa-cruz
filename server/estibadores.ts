@@ -159,7 +159,7 @@ function createInitialEstibadoresDb(): EstibadoresDatabase {
       id: 'cat_3',
       nombre: 'Arroz Grano de Oro 46 kg',
       categoria: 'MERCADERIA',
-      origen: 'Carlita',
+      origen: 'Distribuidora Daniel',
       unidadSugerida: 'qq',
       precioReferencia: 0,
       creadoEn: new Date().toISOString(),
@@ -168,7 +168,7 @@ function createInitialEstibadoresDb(): EstibadoresDatabase {
       id: 'cat_4',
       nombre: 'Aceite Fino 1 L (caja x12)',
       categoria: 'MERCADERIA',
-      origen: 'Carlita',
+      origen: 'Distribuidora Daniel',
       unidadSugerida: 'cajas',
       precioReferencia: 0,
       creadoEn: new Date().toISOString(),
@@ -204,7 +204,7 @@ function createInitialEstibadoresDb(): EstibadoresDatabase {
       id: 'cat_8',
       nombre: 'Energizante Volt 500 ml',
       categoria: 'CONSUMO_PERSONAL',
-      origen: 'Carlita',
+      origen: 'Distribuidora Daniel',
       unidadSugerida: 'unidad',
       precioReferencia: 10,
       creadoEn: new Date().toISOString(),
@@ -335,12 +335,12 @@ function createInitialEstibadoresDb(): EstibadoresDatabase {
       hora: '10:30', // w1, w2, w3, w4 all present
       tipoTrabajo: 'DESCARGA_TIENDA',
       cuentaTipo: 'TIENDA',
-      cuentaNombre: 'Carlita',
+      cuentaNombre: 'Distribuidora Daniel',
       unidadTipo: 'QUINTAL',
       cantidad: 80,
       tarifaUnitaria: 1.2,
       totalBs: 96,
-      responsable: 'Carlita',
+      responsable: 'Daniel Airton Porcel Oblitas',
       productos: [{ catalogItemId: 'cat_3', nombre: 'Arroz Grano de Oro 46 kg', cantidad: 80, unidad: 'qq' }],
       creadoEn: new Date().toISOString(),
     },
@@ -679,7 +679,9 @@ export function createEstibadoresRouter(dataDir: string): express.Router {
       return seed;
     }
     try {
-      const parsed = JSON.parse(fs.readFileSync(dbFile, 'utf8')) as EstibadoresDatabase;
+      const rawText = fs.readFileSync(dbFile, 'utf8');
+      const parsed = JSON.parse(rawText.replaceAll("\"Carlita\"", "\"Distribuidora Daniel\"")) as EstibadoresDatabase;
+      if (rawText.includes("\"Carlita\"")) fs.writeFileSync(dbFile, JSON.stringify(parsed, null, 2), 'utf8');
       return {
         ...createInitialEstibadoresDb(),
         ...parsed,

@@ -153,7 +153,7 @@ export function TeamPermissionsView({ data, onRefresh, onToast }: TeamPermission
                     {u.nombre}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {u.cargo} · Rol: {u.rol} · PIN: <span className="font-mono">{u.pin}</span> · Acceso aislado a {business.nombreCorto}
+                    {u.cargo}{u.ci ? ` · CI: ${u.ci}` : ''} · Rol: {u.rol} · PIN: <span className="font-mono">{u.pin}</span> · Acceso aislado a {business.nombreCorto}
                   </p>
                 </div>
               </div>

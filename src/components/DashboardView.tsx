@@ -161,9 +161,13 @@ export function DashboardView({
       <section className="hero-wash rounded-2xl border border-emerald-200/70 dark:border-emerald-950/80 p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div className="space-y-1.5 max-w-2xl">
           <div className="text-xs font-medium text-[#146C38] dark:text-emerald-400">
-            {business.nombreCorto}
-            <span aria-hidden="true"> · </span>
             {business.titular}
+            {business.ci && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="tabular-nums">CI {business.ci}</span>
+              </>
+            )}
             <span aria-hidden="true"> · </span>
             {business.ciudad}
           </div>

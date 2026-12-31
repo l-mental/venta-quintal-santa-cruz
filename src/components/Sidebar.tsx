@@ -99,7 +99,7 @@ export function Sidebar({
               {business.nombre}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {business.nombreCorto} · {business.configuracion.moneda}
+              {business.titular}{business.ci ? ` · CI ${business.ci}` : ''}
             </div>
           </div>
         </div>

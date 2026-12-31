@@ -463,8 +463,8 @@ export function InterBusinessView({ data, onRefresh, onToast }: InterBusinessVie
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Dos módulos separados para operar entre{' '}
             <strong className="text-slate-700 dark:text-slate-200">DISTRIBUIDORA IAN</strong> (Daniela Oblitas Vega),{' '}
-            <strong className="text-slate-700 dark:text-slate-200">Distribuidora Carlos</strong> y{' '}
-            <strong className="text-slate-700 dark:text-slate-200">A&K</strong> sin duplicar deudas.
+            <strong className="text-slate-700 dark:text-slate-200">Distribuidora Daniel</strong> (Daniel Airton Porcel Oblitas) y{' '}
+            <strong className="text-slate-700 dark:text-slate-200">A&K</strong> (Kenssy Paula Porcel Oblitas) sin duplicar deudas.
           </p>
         </div>
 

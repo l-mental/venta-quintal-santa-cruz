@@ -51,6 +51,7 @@ export interface Business {
   ciudad: string;
   telefono: string;
   nit: string;
+  ci?: string;
   configuracion: BusinessConfig;
 }
 
@@ -60,6 +61,7 @@ export interface UserAccount {
   nombre: string;
   cargo: string;
   email: string;
+  ci?: string;
   pin: string;
   rol: UserRole;
   activo: boolean;

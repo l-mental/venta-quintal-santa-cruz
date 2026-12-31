@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { InlineAlert } from './InlineAlert.tsx';
+import { showSwal } from './SwalAlert.tsx';
 import {
   Plus,
   Trash2,
@@ -181,6 +182,19 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
           : ''
       }`;
       setSuccess(msg);
+      showSwal({
+        icon: 'success',
+        title: '¡Pedido registrado!',
+        highlightCode: res.sale.numero,
+        highlightAmount: formatBs(res.sale.total),
+        message:
+          saleTargetType === 'NEGOCIO_HERMANO'
+            ? `Enviado a ${res.sale.clienteNombre} como compra pendiente de confirmación.`
+            : `Cliente: ${res.sale.clienteNombre}`,
+        confirmText: 'Aceptar',
+        secondaryText: 'Ver comprobante',
+        onSecondary: () => setReceiptSale(res.sale),
+      });
       onToast?.({
         type: 'success',
         title: `Venta ${res.sale.numero} confirmada`,
@@ -239,6 +253,14 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
         businessId: business.id,
       });
       setSuccess(`Pedido ${voidTarget.numero} anulado; mercadería reingresada al inventario.`);
+      showSwal({
+        icon: 'warning',
+        title: 'Pedido anulado',
+        highlightCode: voidTarget.numero,
+        highlightAmount: formatBs(voidTarget.total),
+        message: 'La mercadería fue reingresada al inventario y el movimiento quedó auditado.',
+        confirmText: 'Entendido',
+      });
       onToast?.({
         type: 'warning',
         title: `Pedido ${voidTarget.numero} anulado`,
@@ -297,7 +319,12 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
         <InlineAlert variant="error" message={error} onDismiss={() => setError('')} />
       )}
       {success && (
-        <InlineAlert variant="success" message={success} onDismiss={() => setSuccess('')} />
+        <InlineAlert
+          variant="success"
+          message={success}
+          disablePopup
+          onDismiss={() => setSuccess('')}
+        />
       )}
 
       {tab === 'POS' ? (
@@ -540,7 +567,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
                 >
                   {otherBusinesses.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.nombre} ({b.nombreCorto})
+                      {b.nombre} ({b.titular})
                     </option>
                   ))}
                 </select>
@@ -750,7 +777,7 @@ export function SalesPosView({ data, onRefresh, onToast }: SalesPosViewProps) {
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <div className="text-xs font-semibold text-[#15803D] dark:text-emerald-400">
-                  {business.nombre} · NIT {business.nit}
+                  {business.nombre} · {business.ci ? `CI ${business.ci}` : `NIT ${business.nit}`}
                 </div>
                 <h3 className="font-display font-bold text-lg text-slate-900 dark:text-slate-100">
                   Nota de Pedido {receiptSale.numero}

@@ -613,7 +613,7 @@ export function CustomersReceivablesView({ data, onRefresh, onToast }: Customers
                     {supplier.nombre}{' '}
                     {supplier.tipo === 'INTER_NEGOCIO' && (
                       <span className="text-xs font-normal text-[#15803D] dark:text-emerald-400">
-                        · Negocio Hermano
+                        · Entre negocios
                       </span>
                     )}
                   </h2>

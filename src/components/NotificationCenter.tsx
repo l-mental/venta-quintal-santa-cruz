@@ -382,7 +382,7 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 w-[320px] sm:w-[376px] pointer-events-none no-print"
+      className="fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[388px] z-50 flex flex-col gap-2.5 pointer-events-none no-print"
       aria-live="polite"
     >
       {toasts.map((t) => {
@@ -407,7 +407,7 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
         return (
           <div
             key={t.id}
-            className="animate-toast-in pointer-events-auto relative overflow-hidden bg-white/95 dark:bg-[#131d17]/95 backdrop-blur-md border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl shadow-xl p-3.5"
+            className="animate-toast-in pointer-events-auto relative overflow-hidden bg-white/95 dark:bg-[#131d17]/95 backdrop-blur-md border border-slate-200/90 dark:border-emerald-950/80 rounded-2xl shadow-[0_14px_38px_-12px_rgba(15,23,42,0.28)] p-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">

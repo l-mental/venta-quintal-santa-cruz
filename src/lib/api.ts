@@ -23,6 +23,7 @@ export interface SiblingBusinessSummary {
   nombre: string;
   nombreCorto: string;
   titular: string;
+  ci?: string;
   ciudad: string;
   configuracion: BusinessConfig;
 }
@@ -32,6 +33,7 @@ export interface DirectoryUser {
   negocioId: BusinessId;
   nombre: string;
   cargo: string;
+  ci?: string;
   rol: string;
   pinHint: string;
 }

@@ -258,7 +258,7 @@ export function TopHeader({
           title="Cambiar negocio o usuario"
         >
           <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-          <span className="hidden xl:inline">{business.nombreCorto}</span>
+          <span className="hidden xl:inline">{business.nombre}</span>
         </button>
 
         <button
